@@ -1,2 +1,0 @@
-[05:39:51] [Test worker/WARN]: [SkyHub] Skipping invalid custom menu 'broken.json': com.google.gson.JsonSyntaxException: com.google.gson.stream.MalformedJsonException: Expected ':' at line 1 column 8 path $.not
-See https://github.com/google/gson/blob/main/Troubleshooting.md#malformed-json
