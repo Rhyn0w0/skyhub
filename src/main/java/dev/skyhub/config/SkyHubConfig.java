@@ -37,6 +37,8 @@ public final class SkyHubConfig {
 
     private boolean onlySkyBlockMods = true;
     private GroupMode groupMode = GroupMode.BY_TYPE;
+    /** Optional custom menu file name inside config/skyhub/menus/ (blank = use built-in groupMode). */
+    private String customMenuFile = "";
     private boolean hudSnappingDefault = true;
 
     public static SkyHubConfig get() {
@@ -92,6 +94,18 @@ public final class SkyHubConfig {
 
     public void setGroupMode(GroupMode groupMode) {
         this.groupMode = groupMode != null ? groupMode : GroupMode.BY_TYPE;
+    }
+
+    public String customMenuFile() {
+        return customMenuFile == null ? "" : customMenuFile;
+    }
+
+    public void setCustomMenuFile(String customMenuFile) {
+        this.customMenuFile = customMenuFile == null ? "" : customMenuFile.trim();
+    }
+
+    public boolean hasCustomMenu() {
+        return customMenuFile != null && !customMenuFile.isBlank();
     }
 
     public boolean hudSnappingDefault() {

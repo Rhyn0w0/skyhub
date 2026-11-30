@@ -1,6 +1,7 @@
 package dev.skyhub.ui;
 
 import dev.skyhub.SkyHubClient;
+import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -12,6 +13,8 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
+
+import java.util.List;
 
 /**
  * Skyblocker-style vanilla settings screen for SkyHub itself.
@@ -49,6 +52,8 @@ public final class SkyHubSettingsScreen extends Screen {
 
     @Override
     protected void init() {
+        CustomMenuManager.getInstance().reload();
+
         int left = (width - FULL_WIDTH) / 2;
         int right = left + HALF_WIDTH + GAP;
         int totalRowsHeight = 6 * ROW_STEP;
@@ -62,14 +67,14 @@ public final class SkyHubSettingsScreen extends Screen {
             btn -> minecraft.gui.setScreen(new SkyHubScreen(this))
         ).bounds(left, startY, FULL_WIDTH, BUTTON_HEIGHT).build());
 
-        // Row 1: Group By (Mod / Feature Type) | Mod Scope (SkyBlock / All Mods)
+        // Row 1: Menu Layout (Feature Type / Mod / Custom JSONs) | Mod Scope (SkyBlock / All Mods)
         int y1 = startY + ROW_STEP;
         groupModeButton = addRenderableWidget(Button.builder(
-            groupModeLabel(cfg),
+            menuLayoutLabel(cfg),
             btn -> {
-                cfg.setGroupMode(cfg.groupMode().next());
+                cycleMenuLayout(cfg);
                 SkyHubConfig.save();
-                btn.setMessage(groupModeLabel(cfg));
+                btn.setMessage(menuLayoutLabel(cfg));
             }
         ).bounds(left, y1, HALF_WIDTH, BUTTON_HEIGHT).build());
 
@@ -98,11 +103,14 @@ public final class SkyHubSettingsScreen extends Screen {
             btn -> minecraft.gui.setScreen(new UnifiedHudCanvasScreen(this))
         ).bounds(right, y2, HALF_WIDTH, BUTTON_HEIGHT).build());
 
-        // Row 3: Open Config Folder | Report Bugs
+        // Row 3: Open Menus Folder | Report Bugs
         int y3 = startY + ROW_STEP * 3;
         addRenderableWidget(Button.builder(
-            Component.translatable("skyhub.settings.open_config_folder"),
-            btn -> Util.getPlatform().openPath(FabricLoader.getInstance().getConfigDir())
+            Component.translatable("skyhub.settings.open_menus_folder"),
+            btn -> {
+                CustomMenuManager.getInstance().reload();
+                Util.getPlatform().openPath(CustomMenuManager.menusDir());
+            }
         ).bounds(left, y3, HALF_WIDTH, BUTTON_HEIGHT).build());
 
         addRenderableWidget(Button.builder(
@@ -150,8 +158,48 @@ public final class SkyHubSettingsScreen extends Screen {
         g.text(font, headerText, headerX + iconSize + spacing, headerY + (iconSize - font.lineHeight) / 2 + 1, 0xFFFFFFFF, true);
     }
 
-    private static Component groupModeLabel(SkyHubConfig cfg) {
-        return Component.literal("Group By: " + cfg.groupMode().label());
+    private static void cycleMenuLayout(SkyHubConfig cfg) {
+        List<CustomMenuManager.LoadedMenu> customMenus = CustomMenuManager.getInstance().menus();
+
+        if (!cfg.hasCustomMenu()) {
+            if (cfg.groupMode() == SkyHubConfig.GroupMode.BY_TYPE) {
+                cfg.setGroupMode(SkyHubConfig.GroupMode.BY_MOD);
+                return;
+            }
+            if (!customMenus.isEmpty()) {
+                cfg.setCustomMenuFile(customMenus.getFirst().fileName());
+                return;
+            }
+            cfg.setGroupMode(SkyHubConfig.GroupMode.BY_TYPE);
+            return;
+        }
+
+        String cur = cfg.customMenuFile();
+        for (int i = 0; i < customMenus.size(); i++) {
+            if (customMenus.get(i).fileName().equalsIgnoreCase(cur)) {
+                if (i + 1 < customMenus.size()) {
+                    cfg.setCustomMenuFile(customMenus.get(i + 1).fileName());
+                } else {
+                    cfg.setCustomMenuFile("");
+                    cfg.setGroupMode(SkyHubConfig.GroupMode.BY_TYPE);
+                }
+                return;
+            }
+        }
+        cfg.setCustomMenuFile("");
+        cfg.setGroupMode(SkyHubConfig.GroupMode.BY_TYPE);
+    }
+
+    private static Component menuLayoutLabel(SkyHubConfig cfg) {
+        if (cfg.hasCustomMenu()) {
+            CustomMenuManager.LoadedMenu m = CustomMenuManager.getInstance().findByFileName(cfg.customMenuFile());
+            if (m != null) {
+                String name = m.displayName();
+                if (name.length() > 14) name = name.substring(0, 13) + "\u2026";
+                return Component.literal("Menu: " + name);
+            }
+        }
+        return Component.literal("Menu: " + cfg.groupMode().label());
     }
 
     private static Component modScopeLabel(SkyHubConfig cfg) {

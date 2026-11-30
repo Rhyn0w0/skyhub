@@ -17,13 +17,15 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
   - Drag corner handles to resize smoothly, drag widgets with snap-to-edge / snap-to-center / snap-to-widget guides (hold `Shift` to bypass snapping), nudge with arrow keys (`Shift` + arrows for 5px), and right-click to toggle ON/OFF.
   - Hover the `?` toolbar button anytime for a quick controls reference.
 - **Skyblocker-Style Mod Settings (`/skyhub settings` or ModMenu)**
-  - Native vanilla Minecraft UI with full resource/texture pack support for configuring SkyHub's own preferences (`Group By`, `SkyBlock / All Mods`, `HUD Snap`), opening the config folder, and quick project links.
-- **No Duplicate Storage (PackCore Synced)**
-  - Every edit writes directly to the owning mod's live config object and invokes its native save hook so native menus and PackCore config backups stay in sync.
-- **Crash-Proof Two-Tier Adapter Isolation**
-  - Every adapter checks `FabricLoader.isModLoaded(...)` and runs inside an isolated `try/catch` boundary. If a mod update changes internal classes, that adapter disables cleanly and falls back to a one-click **Native Menu** / **Native HUD** button.
+  - Native vanilla Minecraft UI with full resource/texture pack support for configuring SkyHub's own preferences (`Menu Layout`, `SkyBlock / All Mods`, `HUD Snap`), opening the `config/skyhub/menus/` folder, and quick project links.
+- **Custom JSON Menu Layouts (`config/skyhub/menus/`)**
+  - Drop custom `.json` / `.jsonc` menu files (with comments & trailing commas supported) into `config/skyhub/menus/` to define your own recursive sections, match rules, and pins — hot-reloadable in-game via the Reload button or `/skyhub reload`.
+- **No Duplicate Storage**
+  - Every edit writes directly to the owning mod's live config object and invokes its native save hook so native menus and config pack backups (like PackCore) stay in sync.
+- **Drop-In Crash-Proof Adapter Isolation**
+  - Works in any Fabric `26.2` SkyBlock mod folder (no modpack required). Every adapter checks `FabricLoader.isModLoaded(...)` and runs inside an isolated `try/catch` boundary — if any mod updates or changes internals, that adapter disables cleanly and falls back to a one-click **Native Menu** / **Native HUD** button.
 
-## Adapter Coverage (SkyBlock Enhanced 5.4.9)
+## Adapter Coverage (MC 26.2)
 
 | Tier | Adapter | Covered Mods |
 | --- | --- | --- |
@@ -32,7 +34,7 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
 | Tier 1 (Framework) | **MoulConfig** | SkyHanni (and any MoulConfig-based mod) |
 | Tier 1 (Framework) | **Dandelion / YACL** | Skyblocker |
 | Tier 1 (Framework HUD) | **Meowdding Overlays** | SkyOcean & CustomScoreboard HUD overlays |
-| Tier 2 (Mod-Specific) | **SkyHanni / Skyblocker / Odin / Stella** | Live settings + native HUD position/scale registries |
+| Tier 2 (Mod-Specific) | **SkyHanni / Skyblocker / Odin / Stella / SBO** | Live settings + native HUD position/scale registries |
 | Tier 3 (Fallback) | **ModMenu & Native Commands** | Most remaining mods |
 
 ## Controls & Commands

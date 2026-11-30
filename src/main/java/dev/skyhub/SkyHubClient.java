@@ -5,9 +5,11 @@ import dev.skyhub.adapter.framework.MeowddingOverlayAdapter;
 import dev.skyhub.adapter.framework.MidnightLibAdapter;
 import dev.skyhub.adapter.framework.ResourcefulConfigAdapter;
 import dev.skyhub.adapter.mod.OdinAdapter;
+import dev.skyhub.adapter.mod.SboAdapter;
 import dev.skyhub.adapter.mod.SkyHanniAdapter;
 import dev.skyhub.adapter.mod.SkyblockerAdapter;
 import dev.skyhub.adapter.mod.StellaAdapter;
+import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
 import dev.skyhub.registry.UnifiedRegistry;
 import dev.skyhub.ui.SkyHubScreen;
@@ -39,6 +41,7 @@ public final class SkyHubClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         SkyHubConfig.load();
+        CustomMenuManager.getInstance().reload();
         registerAdapters();
         registerKeyMappings();
         registerCommands();
@@ -53,7 +56,7 @@ public final class SkyHubClient implements ClientModInitializer {
             }
         });
 
-        LOGGER.info("[SkyHub] Initialized for SkyBlock Enhanced 5.4.9 (MC 26.2). Press '\\' or run /skyhub to open.");
+        LOGGER.info("[SkyHub] Initialized for Minecraft 26.2. Press '\\' or run /skyhub to open.");
     }
 
     private void registerAdapters() {
@@ -65,6 +68,7 @@ public final class SkyHubClient implements ClientModInitializer {
         registry.registerAdapter(new SkyblockerAdapter());
         registry.registerAdapter(new OdinAdapter());
         registry.registerAdapter(new StellaAdapter());
+        registry.registerAdapter(new SboAdapter());
 
         // Tier-1: Framework adapters (cover multiple mods in one pass)
         registry.registerAdapter(new MeowddingOverlayAdapter());
@@ -113,12 +117,14 @@ public final class SkyHubClient implements ClientModInitializer {
                     return 1;
                 }))
                 .then(ClientCommands.literal("reload").executes(ctx -> {
+                    CustomMenuManager.getInstance().reload();
                     UnifiedRegistry.getInstance().refresh();
                     int settings = UnifiedRegistry.getInstance().settings().size();
                     int huds = UnifiedRegistry.getInstance().hudWidgets().size();
                     int mods = UnifiedRegistry.getInstance().mods().size();
+                    int menus = CustomMenuManager.getInstance().menus().size();
                     ctx.getSource().sendFeedback(Component.literal(
-                        "\u00A7b[SkyHub]\u00A7r Reloaded " + settings + " settings & " + huds + " HUDs across " + mods + " mods."
+                        "\u00A7b[SkyHub]\u00A7r Reloaded " + settings + " settings, " + huds + " HUDs across " + mods + " mods (" + menus + " custom menus)."
                     ));
                     return 1;
                 }));

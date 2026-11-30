@@ -44,6 +44,7 @@ public final class SettingTreeBuilder {
         public Map<String, SectionNode> children() { return children; }
         public List<SettingEntry> entries() { return entries; }
         public int totalSettings() { return totalSettings; }
+        public void setTotalSettings(int totalSettings) { this.totalSettings = totalSettings; }
     }
 
     public sealed interface VisibleRow permits SectionHeaderRow, SettingItemRow {
