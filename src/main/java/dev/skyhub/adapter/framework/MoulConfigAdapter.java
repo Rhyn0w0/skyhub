@@ -12,6 +12,7 @@ import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 
 /**
  * Tier-1 Framework Adapter helper for MoulConfig (supports both standard
@@ -126,18 +127,21 @@ public final class MoulConfigAdapter {
             }
         }
 
-        // Slider range extraction
+        // Slider range extraction (supports legacy direct fields and ComponentEditor-wrapped SliderComponent)
         double min = 0.0;
         double max = 100.0;
         double step = settingType == SettingType.INT ? 1.0 : 0.1;
         if (editor != null && editorSimpleName.contains("Slider")) {
-            Object minF = Reflect.getField(editor, "minValue");
-            Object maxF = Reflect.getField(editor, "maxValue");
-            Object stepF = Reflect.getField(editor, "minStep");
-            if (minF instanceof Number n) min = n.doubleValue();
-            if (maxF instanceof Number n) max = n.doubleValue();
-            if (stepF instanceof Number n && n.doubleValue() > 0) step = n.doubleValue();
-            if (max <= min) max = min + 100.0;
+            Object sliderSource = findSliderSource(editor);
+            if (sliderSource != null) {
+                Object minF = readNumericProperty(sliderSource, "minValue", "getMinValue");
+                Object maxF = readNumericProperty(sliderSource, "maxValue", "getMaxValue");
+                Object stepF = readNumericProperty(sliderSource, "minStep", "getMinStep");
+                if (minF instanceof Number n) min = n.doubleValue();
+                if (maxF instanceof Number n) max = n.doubleValue();
+                if (stepF instanceof Number n && n.doubleValue() > 0) step = n.doubleValue();
+                if (max <= min) max = min + 100.0;
+            }
         }
 
         // Enum options
@@ -213,6 +217,36 @@ public final class MoulConfigAdapter {
             .access(access)
             .build());
         return true;
+    }
+
+    static Object findSliderSource(Object editor) {
+        if (editor == null) return null;
+        if (hasSliderBounds(editor)) {
+            return editor;
+        }
+        Object delegate = Reflect.invoke(editor, "getDelegate");
+        if (delegate == null) {
+            delegate = Reflect.getField(editor, "component");
+        }
+        if (delegate == null) return null;
+        if (hasSliderBounds(delegate)) {
+            return delegate;
+        }
+        BiFunction<Object, Object, Object> finder = (comp, acc) ->
+            acc != null ? acc : (hasSliderBounds(comp) ? comp : null);
+        return Reflect.invoke(delegate, "foldRecursive", null, finder);
+    }
+
+    private static boolean hasSliderBounds(Object obj) {
+        return obj != null
+            && readNumericProperty(obj, "minValue", "getMinValue") instanceof Number
+            && readNumericProperty(obj, "maxValue", "getMaxValue") instanceof Number;
+    }
+
+    private static Object readNumericProperty(Object obj, String fieldName, String getterName) {
+        Object val = Reflect.getField(obj, fieldName);
+        if (val instanceof Number) return val;
+        return Reflect.invoke(obj, getterName);
     }
 
     private static boolean isPropertyObject(Object obj) {

@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Curated metadata for the SkyBlock Enhanced 5.4.9 modpack.
+ * Curated metadata for SkyBlock Enhanced (5.4.9–5.4.11+) and standalone SkyBlock mods.
  * Provides mod accent colors, display ordering, SkyBlock classification,
  * and fallback native commands if a mod does not register a ModMenu screen.
  */

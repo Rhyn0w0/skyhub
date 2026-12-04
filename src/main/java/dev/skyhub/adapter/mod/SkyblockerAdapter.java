@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tier-2 Mod-Specific Adapter for Skyblocker (v6.11.0+26.2).
+ * Tier-2 Mod-Specific Adapter for Skyblocker (v6.11.0–6.12.0+ on MC 26.2).
  * Indexes all Dandelion config categories via DandelionConfigCollector and
  * all Skyblocker HUD widgets from WidgetManager.WIDGET_INSTANCES.
  */

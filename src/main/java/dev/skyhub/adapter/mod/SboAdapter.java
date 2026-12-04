@@ -95,7 +95,7 @@ public final class SboAdapter implements ModAdapter {
         return added;
     }
 
-    private boolean collectEntry(
+    boolean collectEntry(
         AdapterContext ctx,
         ModEntry mod,
         String category,
@@ -114,7 +114,10 @@ public final class SboAdapter implements ModAdapter {
         String fullSub = subcategory;
         Object subObj = Reflect.getField(entry, "sub");
         if (subObj != null) {
-            Object subNameObj = Reflect.invoke(subObj, "getName");
+            Object subNameObj = Reflect.invoke(subObj, "getTitle");
+            if (!(subNameObj instanceof String sn) || sn.isBlank()) {
+                subNameObj = Reflect.invoke(subObj, "getName");
+            }
             if (subNameObj instanceof String sn && !sn.isBlank()) {
                 String cleanSub = Reflect.stripFormatting(sn);
                 fullSub = fullSub.isEmpty() ? cleanSub : (fullSub + " / " + cleanSub);
@@ -254,6 +257,47 @@ public final class SboAdapter implements ModAdapter {
                         @Override public Object get() { return Reflect.invoke(entry, "getValue"); }
                         @Override public boolean set(Object v) {
                             Reflect.invoke(entry, "set", String.valueOf(v));
+                            return true;
+                        }
+                        @Override public Object defaultValue() { return Reflect.invoke(entry, "getDefault"); }
+                        @Override public void save() { saveHook.run(); }
+                    })
+                    .build());
+                yield true;
+            }
+            case "OptionEntry" -> {
+                Object constantsObj = Reflect.invoke(entry, "getConstants");
+                if (!(constantsObj instanceof List<?> constants) || constants.isEmpty()) yield false;
+
+                List<String> labels = new ArrayList<>(constants.size());
+                List<Object> values = new ArrayList<>(constants.size());
+                for (Object c : constants) {
+                    if (c == null) continue;
+                    values.add(c);
+                    Object labelObj = Reflect.invoke(c, "getLabel");
+                    String lbl = labelObj instanceof String s && !s.isBlank()
+                        ? Reflect.stripFormatting(s)
+                        : SettingEntry.formatIdentifier(c instanceof Enum<?> e ? e.name() : c.toString());
+                    labels.add(lbl);
+                }
+                if (values.isEmpty()) yield false;
+
+                ctx.addSetting(SettingEntry.builder()
+                    .id(uniqueId)
+                    .modId(MOD_ID)
+                    .modName(mod.displayName())
+                    .modAccentColor(mod.accentColor())
+                    .category(resolvedCat)
+                    .subcategory(fullSub)
+                    .name(name)
+                    .description(desc)
+                    .searchTags(List.of("sbo", id))
+                    .type(SettingType.ENUM)
+                    .enumOptions(labels, values)
+                    .access(new SettingAccess() {
+                        @Override public Object get() { return Reflect.invoke(entry, "getValue"); }
+                        @Override public boolean set(Object v) {
+                            Reflect.invoke(entry, "set", v);
                             return true;
                         }
                         @Override public Object defaultValue() { return Reflect.invoke(entry, "getDefault"); }
