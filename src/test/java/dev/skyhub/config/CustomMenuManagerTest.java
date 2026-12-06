@@ -113,4 +113,44 @@ class CustomMenuManagerTest {
         assertNotNull(mgr.findByFileName("valid.json"));
         assertNotNull(mgr.findByFileName(CustomMenuManager.DEFAULT_TEMPLATE_FILE));
     }
+
+    @Test
+    void defaultByTypeLayoutGroupsIdenticalCrossModFeaturesAdjacent() {
+        CustomMenuLayout layout = CustomMenuManager.defaultByTypeLayout();
+        assertNotNull(layout);
+        assertTrue(layout.sections.size() >= 14);
+
+        List<SettingEntry> all = List.of(
+            setting("odin:dng:ss", "odin", "Odin", "Floor 7", "Devices", "Simon Says Solver"),
+            setting("skyblocker:dng:ss", "skyblocker", "Skyblocker", "Dungeons", "Floor 7", "Simon Says Solver"),
+            setting("skyhanni:dng:arrow", "skyhanni", "SkyHanni", "Dungeons", "Solvers", "Arrow Align Solver"),
+            setting("odin:dng:term", "odin", "Odin", "Floor 7", "", "Terminal Solver"),
+            setting("skyblocker:dng:term", "skyblocker", "Skyblocker", "Dungeons", "Terminals", "Melody Terminal"),
+            setting("skyhanni:slayer:eman", "skyhanni", "SkyHanni", "Slayers", "Enderman", "Voidgloom Beacon Warning"),
+            setting("skyblocker:slayer:eman", "skyblocker", "Skyblocker", "Slayers", "Enderman", "Voidgloom Beacon Warning")
+        );
+
+        var evaluated = CustomMenuManager.evaluate(layout, all);
+        var dungeons = evaluated.stream().filter(s -> s.id().equals("dungeons")).findFirst().orElseThrow();
+
+        var deviceNode = dungeons.roots().stream()
+            .filter(n -> n.title().equals("Device Solvers"))
+            .findFirst().orElseThrow();
+        assertEquals(3, deviceNode.entries().size());
+        // Sorted by feature name then mod priority: Arrow Align first, then both Simon Says Solvers adjacent!
+        assertEquals("Arrow Align Solver", deviceNode.entries().get(0).name());
+        assertEquals("Simon Says Solver", deviceNode.entries().get(1).name());
+        assertEquals("Simon Says Solver", deviceNode.entries().get(2).name());
+
+        var termNode = dungeons.roots().stream()
+            .filter(n -> n.title().equals("Terminal Solvers"))
+            .findFirst().orElseThrow();
+        assertEquals(2, termNode.entries().size());
+
+        var slayers = evaluated.stream().filter(s -> s.id().equals("slayers")).findFirst().orElseThrow();
+        var emanNode = slayers.roots().stream()
+            .filter(n -> n.title().equals("Enderman (Voidgloom)"))
+            .findFirst().orElseThrow();
+        assertEquals(2, emanNode.entries().size());
+    }
 }

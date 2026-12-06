@@ -6,13 +6,16 @@ import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import dev.skyhub.SkyHubClient;
 import dev.skyhub.model.FeatureCategory;
+import dev.skyhub.model.ModCatalog;
 import dev.skyhub.model.SettingEntry;
 import dev.skyhub.ui.SettingTreeBuilder;
 import dev.skyhub.ui.SkyHubTheme;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -33,9 +36,11 @@ import java.util.stream.Stream;
  */
 public final class CustomMenuManager {
     public static final String DEFAULT_TEMPLATE_FILE = "default-by-type.json";
+    private static final String BUNDLED_DEFAULT_RESOURCE = "/assets/skyhub/menus/default-by-type.json";
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final CustomMenuManager INSTANCE = new CustomMenuManager();
+    private static volatile CustomMenuLayout cachedDefaultByType = null;
 
     public record LoadedMenu(String fileName, CustomMenuLayout layout) {
         public String displayName() {
@@ -224,16 +229,34 @@ public final class CustomMenuManager {
         }
     }
 
+    public static CustomMenuLayout defaultByTypeLayout() {
+        CustomMenuLayout cached = cachedDefaultByType;
+        if (cached != null) return cached;
+        CustomMenuLayout parsed = parseLenient(buildDefaultTemplateJson());
+        if (parsed != null && parsed.sections != null && !parsed.sections.isEmpty()) {
+            cachedDefaultByType = parsed;
+            return parsed;
+        }
+        return buildFallbackByTypeLayout();
+    }
+
     public static String buildDefaultTemplateJson() {
+        try (InputStream in = CustomMenuManager.class.getResourceAsStream(BUNDLED_DEFAULT_RESOURCE)) {
+            if (in != null) {
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        } catch (IOException ignored) {
+        }
         StringBuilder sb = new StringBuilder();
         sb.append("// SkyHub Custom Menu Layout Template (lenient JSON: comments & trailing commas supported)\n");
-        sb.append("// Copy or edit this file, then select it in /skyhub settings -> Menu Layout.\n");
-        sb.append("// Match rules support: featureTypes, mods, categories, keywords, ids (with * globs), excludeIds, excludeMods.\n");
-        sb.append("// Any section can also contain nested \"sections\": [...] for custom recursive collapsible groups!\n");
+        sb.append(GSON.toJson(buildFallbackByTypeLayout())).append('\n');
+        return sb.toString();
+    }
 
+    private static CustomMenuLayout buildFallbackByTypeLayout() {
         CustomMenuLayout layout = new CustomMenuLayout();
-        layout.name = "Default By Type (Editable)";
-        layout.description = "Editable copy of SkyHub's built-in By Type layout";
+        layout.name = "Default By Feature";
+        layout.description = "Built-in feature-grouped layout";
         layout.catchAllSectionId = "general";
 
         for (FeatureCategory cat : FeatureCategory.values()) {
@@ -250,9 +273,7 @@ public final class CustomMenuManager {
             sec.match.featureTypes = List.of(cat.name());
             layout.sections.add(sec);
         }
-
-        sb.append(GSON.toJson(layout)).append('\n');
-        return sb.toString();
+        return layout;
     }
 
     /**
@@ -350,8 +371,19 @@ public final class CustomMenuManager {
                 }
             }
             if (!remainder.isEmpty()) {
-                FeatureCategory fc = resolveSingleFeatureCategory(topSection.match);
-                roots.addAll(SettingTreeBuilder.buildTree(remainder, topSection.autoGroupByMod, fc));
+                if (topSection.autoGroupByMod) {
+                    FeatureCategory fc = resolveSingleFeatureCategory(topSection.match);
+                    roots.addAll(SettingTreeBuilder.buildTree(remainder, true, fc));
+                } else {
+                    remainder.sort(IDENTICAL_FEATURE_ORDER);
+                    int accent = CustomMenuLayout.parseColor(topSection.color, SkyHubTheme.ACCENT_CYAN);
+                    SettingTreeBuilder.SectionNode other = new SettingTreeBuilder.SectionNode(
+                        "c_other", "Other", 0, accent, null
+                    );
+                    other.entries().addAll(remainder);
+                    recomputeTotal(other);
+                    roots.add(other);
+                }
             }
             return roots;
         }
@@ -360,6 +392,11 @@ public final class CustomMenuManager {
         FeatureCategory fc = resolveSingleFeatureCategory(topSection.match);
         return SettingTreeBuilder.buildTree(entries, topSection.autoGroupByMod, fc);
     }
+
+    private static final Comparator<SettingEntry> IDENTICAL_FEATURE_ORDER = Comparator
+        .comparing((SettingEntry e) -> e.name().toLowerCase(Locale.ROOT))
+        .thenComparingInt(e -> ModCatalog.sortPriority(e.modId()))
+        .thenComparing(e -> e.modName().toLowerCase(Locale.ROOT));
 
     private static SettingTreeBuilder.SectionNode buildExplicitNode(
         CustomMenuLayout.MenuSection sec,
@@ -397,6 +434,7 @@ public final class CustomMenuManager {
                 node.entries().add(e);
             }
         }
+        node.entries().sort(IDENTICAL_FEATURE_ORDER);
 
         // Recompute totalSettings cleanly via helper
         recomputeTotal(node);
@@ -426,8 +464,10 @@ public final class CustomMenuManager {
         if (sec == null || entry == null) return false;
         if (isExcluded(sec.match, entry)) return false;
 
-        if (matchesRule(sec.match, entry)) {
-            return true;
+        // When a section defines its own positive matchers, it acts as a strict scope gate
+        // so child section keywords only partition entries belonging to this section.
+        if (sec.match != null && sec.match.hasPositiveMatchers()) {
+            return matchesRule(sec.match, entry);
         }
         if (sec.sections != null) {
             for (CustomMenuLayout.MenuSection child : sec.sections) {

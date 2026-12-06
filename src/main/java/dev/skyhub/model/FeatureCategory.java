@@ -114,7 +114,7 @@ public enum FeatureCategory {
         }
         return containsAny(primary,
             "about", "update stream", "auto update", "auto-update", "updater", "changelog",
-            "debug", "developer", "dev ", " dev", "repo ", "repository", "neu repo",
+            "debug", "developer", "dev mode", "dev tools", "repo ", "repository", "neu repo",
             "config backup", "backup", "telemetry", "analytics", "api key", "hypixel api",
             "modmenu", "packcore", "setup wizard", "crash", "logging", "migration", "compat"
         ) || containsAny(full,

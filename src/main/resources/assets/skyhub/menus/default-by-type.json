@@ -1,0 +1,700 @@
+// SkyHub Default Feature-Grouped Menu Layout (lenient JSON: comments & trailing commas supported)
+// Groups identical features from all installed mods side-by-side (e.g. all Device Solvers together).
+// Copy or edit this file in config/skyhub/menus/, then select it in /skyhub settings -> Menu Layout.
+// Match rules support: featureTypes, mods, categories, keywords, ids (with * globs), excludeIds, excludeMods.
+{
+  "name": "Default By Feature",
+  "description": "Organizes identical SkyBlock features from all mods side-by-side",
+  "catchAllSectionId": "general",
+  "sections": [
+    {
+      "id": "mod_settings",
+      "title": "Mod Settings",
+      "subtitle": "Update streams, backups, repo, debug & pack settings",
+      "color": "#94A3B8",
+      "dividerAfter": true,
+      "autoGroupByMod": true,
+      "match": {
+        "featureTypes": ["MOD_SETTINGS"]
+      },
+      "sections": [
+        {
+          "id": "updates",
+          "title": "Updates & Auto-Updater",
+          "color": "#38BDF8",
+          "match": {
+            "keywords": ["update", "updater", "changelog", "version", "stream"]
+          }
+        },
+        {
+          "id": "backups_pack",
+          "title": "Config, Backups & PackCore",
+          "color": "#F97316",
+          "match": {
+            "mods": ["packcore"],
+            "keywords": ["backup", "migration", "wizard", "config style", "profile", "packcore", "modmenu"]
+          }
+        },
+        {
+          "id": "repo_api",
+          "title": "Repository & API",
+          "color": "#22C55E",
+          "match": {
+            "keywords": ["repo", "repository", "api key", "hypixel api"]
+          }
+        },
+        {
+          "id": "debug_dev",
+          "title": "Debug & Developer",
+          "color": "#94A3B8",
+          "match": {
+            "keywords": ["debug", "developer", "dev mode", "telemetry", "analytics", "logging", "crash"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "dungeons",
+      "title": "Dungeons",
+      "subtitle": "Device solvers, terminals, puzzles, bosses, map & secrets across all mods",
+      "color": "#A855F7",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["DUNGEONS"]
+      },
+      "sections": [
+        {
+          "id": "device_solvers",
+          "title": "Device Solvers",
+          "color": "#C084FC",
+          "match": {
+            "keywords": ["device", "simon says", "arrow align", "lights", "levers", "sharpshooter", "i4", "predev", "ss "]
+          }
+        },
+        {
+          "id": "terminal_solvers",
+          "title": "Terminal Solvers",
+          "color": "#A855F7",
+          "match": {
+            "keywords": ["terminal", "melody", "rubix", "panes", "red green", "starts with", "select all", "numbers", "in order", "correct all", "term "]
+          }
+        },
+        {
+          "id": "puzzle_solvers",
+          "title": "Puzzle Solvers",
+          "color": "#8B5CF6",
+          "match": {
+            "keywords": ["puzzle", "blaze", "tic tac", "water board", "creeper", "boulder", "silverfish", "weirdos", "ice fill", "ice path", "teleport maze", "quiz", "trivia", "higher or lower", "oru"]
+          }
+        },
+        {
+          "id": "boss_f7_m7",
+          "title": "Bosses & Floor 7 / M7",
+          "color": "#F43F5E",
+          "match": {
+            "keywords": ["f7", "m7", "floor 7", "necron", "storm", "maxor", "goldor", "livid", "thorn", "sadan", "scarf", "bonzo", "professor", "watcher", "blood room", "spirit bear", "dragon", "wither", "relic", "crystal", "crush", "pad", "boss"]
+          }
+        },
+        {
+          "id": "dungeon_map",
+          "title": "Dungeon Map",
+          "color": "#38BDF8",
+          "match": {
+            "keywords": ["dungeon map", "minimap", "map", "room name", "door", "checkmark", "player head"]
+          }
+        },
+        {
+          "id": "secrets_waypoints",
+          "title": "Secrets & Waypoints",
+          "color": "#F59E0B",
+          "match": {
+            "keywords": ["secret", "waypoint", "etherwarp", "bat", "chest", "superboom", "stonk", "route", "essence"]
+          }
+        },
+        {
+          "id": "score_timers",
+          "title": "Score & Run Timers",
+          "color": "#22C55E",
+          "match": {
+            "keywords": ["score", "270", "300", "paul", "mimic", "prince", "timer", "split", "pb", "clear"]
+          }
+        },
+        {
+          "id": "leap_croesus",
+          "title": "Spirit Leap, Croesus & Party",
+          "color": "#EC4899",
+          "match": {
+            "keywords": ["leap", "croesus", "kismet", "profit", "requeue", "downtime", "dupe", "class", "mage", "archer", "berserk", "healer", "tank"]
+          }
+        },
+        {
+          "id": "dungeon_mobs",
+          "title": "Mobs & Highlights",
+          "color": "#EAB308",
+          "match": {
+            "keywords": ["starred", "shadow assassin", "fels", "wither miner", "king midas", "lost adventurer", "angry archaeologist", "frozen adventurer", "highlight", "outline", "box"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mining",
+      "title": "Mining",
+      "subtitle": "Crystal Hollows, Dwarven Mines, Glacite Tunnels, Commissions & Drills",
+      "color": "#06B6D4",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["MINING"]
+      },
+      "sections": [
+        {
+          "id": "crystal_hollows",
+          "title": "Crystal Hollows & Nucleus",
+          "color": "#06B6D4",
+          "match": {
+            "keywords": ["crystal hollow", "nucleus", "metal detector", "wishing compass", "automaton", "jungle temple", "goblin queen", "divan", "bal", "corleone", "scatha", "worm", "precursor", "key guardian", "sludge", "chest"]
+          }
+        },
+        {
+          "id": "dwarven_mines",
+          "title": "Dwarven Mines & Events",
+          "color": "#38BDF8",
+          "match": {
+            "keywords": ["dwarven", "mithril", "titanium", "raffle", "goblin", "gone with the wind", "better together", "fetchur", "puzzler", "king", "star sentry", "powder ghast", "emissary"]
+          }
+        },
+        {
+          "id": "glacite_mineshafts",
+          "title": "Glacite Tunnels & Mineshafts",
+          "color": "#60A5FA",
+          "match": {
+            "keywords": ["glacite", "mineshaft", "corpse", "fossil", "scrap", "campfire", "cold", "umber", "tungsten", "vanguard", "citrine", "onyx", "aquamarine", "peridot"]
+          }
+        },
+        {
+          "id": "commissions_hotm",
+          "title": "Commissions, HOTM & Forge",
+          "color": "#14B8A6",
+          "match": {
+            "keywords": ["commission", "hotm", "heart of the mountain", "powder", "forge", "skymall", "peak"]
+          }
+        },
+        {
+          "id": "drills_ping",
+          "title": "Drills, Gemstones & Ping",
+          "color": "#2DD4BF",
+          "match": {
+            "mods": ["ping-offset-miner"],
+            "keywords": ["drill", "fuel", "pickobulus", "mining speed", "maniac miner", "ping", "gemstone", "pristine", "compact"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "farming",
+      "title": "Farming & Garden",
+      "subtitle": "Pests, Visitors, Composter, Crops & Jacob's Contests",
+      "color": "#22C55E",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["FARMING"]
+      },
+      "sections": [
+        {
+          "id": "pests",
+          "title": "Pests & Vacuum",
+          "color": "#EF4444",
+          "match": {
+            "keywords": ["pest", "vacuum", "sprayonator", "trap", "infested", "vinyl", "beetle", "cricket", "earthworm", "fly", "locust", "mite", "mosquito", "moth", "rat", "slug"]
+          }
+        },
+        {
+          "id": "visitors_composter",
+          "title": "Visitors, Composter & Plots",
+          "color": "#22C55E",
+          "match": {
+            "keywords": ["visitor", "composter", "organic", "fuel", "copper", "greenhouse", "plot"]
+          }
+        },
+        {
+          "id": "crops_contests",
+          "title": "Crops, Fortune & Contests",
+          "color": "#84CC16",
+          "match": {
+            "keywords": ["jacob", "contest", "crop", "fortune", "milestone", "bps", "yaw", "pitch", "lane", "fermento", "melon", "pumpkin", "wheat", "carrot", "potato", "wart", "cocoa", "cane", "cactus", "mushroom"]
+          }
+        },
+        {
+          "id": "trapper_barn",
+          "title": "Trapper & Barn",
+          "color": "#F59E0B",
+          "match": {
+            "keywords": ["pelt", "trapper", "trevor", "finnegan", "barn"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fishing",
+      "title": "Fishing",
+      "subtitle": "Sea creatures, bobber timers, trophy fishing & trackers",
+      "color": "#3B82F6",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["FISHING"]
+      },
+      "sections": [
+        {
+          "id": "sea_creatures",
+          "title": "Sea Creatures & Alerts",
+          "color": "#3B82F6",
+          "match": {
+            "keywords": ["sea creature", "jawbus", "thunder", "plhlegblast", "vanquisher", "yeti", "reindrake", "grim reaper", "shark", "carrot king", "ragnarok", "double hook", "lootshare", "alert", "announce"]
+          }
+        },
+        {
+          "id": "bobber_timers",
+          "title": "Bobber & Cast Timers",
+          "color": "#38BDF8",
+          "match": {
+            "keywords": ["bobber", "timer", "slug", "cast", "bite", "splash", "rod", "line"]
+          }
+        },
+        {
+          "id": "trophy_lava",
+          "title": "Trophy Fishing & Lava",
+          "color": "#F97316",
+          "match": {
+            "keywords": ["trophy", "lava", "sulphur", "obfuscated", "golden fish", "magmafish", "hotspot", "backwater", "bayou"]
+          }
+        },
+        {
+          "id": "fishing_trackers",
+          "title": "Trackers & Counters",
+          "color": "#06B6D4",
+          "match": {
+            "keywords": ["tracker", "profit", "barn", "chum", "worm", "totem", "flare", "count"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "slayers",
+      "title": "Slayers",
+      "subtitle": "Enderman, Blaze, Vampire, Zombie, Spider & Wolf slayers",
+      "color": "#EF4444",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["SLAYERS"]
+      },
+      "sections": [
+        {
+          "id": "slayer_enderman",
+          "title": "Enderman (Voidgloom)",
+          "color": "#D946EF",
+          "match": {
+            "keywords": ["voidgloom", "enderman", "eman", "yang glyph", "beacon", "hit phase", "nukekubi", "laser", "heads"]
+          }
+        },
+        {
+          "id": "slayer_blaze",
+          "title": "Blaze (Inferno Demonlord)",
+          "color": "#F97316",
+          "match": {
+            "keywords": ["blaze", "inferno", "attunement", "pillar", "dagger", "hellion", "quazii", "typhoeus"]
+          }
+        },
+        {
+          "id": "slayer_vampire",
+          "title": "Vampire (Riftstalker)",
+          "color": "#F43F5E",
+          "match": {
+            "keywords": ["vampire", "riftstalker", "bloodfiend", "mania", "steak", "ichor", "twinclaw", "impel"]
+          }
+        },
+        {
+          "id": "slayer_classic",
+          "title": "Zombie, Spider & Wolf",
+          "color": "#EF4444",
+          "match": {
+            "keywords": ["revenant", "zombie", "tarantula", "spider", "sven", "wolf"]
+          }
+        },
+        {
+          "id": "slayer_general",
+          "title": "Boss Alerts, Minis & Trackers",
+          "color": "#FB923C",
+          "match": {
+            "keywords": ["boss", "mini", "spawn", "kill time", "rng", "meter", "profit", "tracker", "highlight", "waypoint", "carry"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "crimson_isle",
+      "title": "Crimson Isle",
+      "subtitle": "Kuudra, Dojo, bosses & faction quests",
+      "color": "#F97316",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["CRIMSON_ISLE"]
+      },
+      "sections": [
+        {
+          "id": "kuudra",
+          "title": "Kuudra",
+          "color": "#EF4444",
+          "match": {
+            "keywords": ["kuudra", "supply", "supplies", "build", "fresh", "pearl", "stun", "dps", "chest", "teeth", "elle", "dropship", "mana drain"]
+          }
+        },
+        {
+          "id": "dojo",
+          "title": "Dojo",
+          "color": "#F59E0B",
+          "match": {
+            "keywords": ["dojo", "force", "stamina", "mastery", "discipline", "swiftness", "control", "tenacity"]
+          }
+        },
+        {
+          "id": "crimson_bosses",
+          "title": "Bosses & Minibosses",
+          "color": "#F97316",
+          "match": {
+            "keywords": ["ashfang", "magma boss", "barbarian duke", "bladesoul", "mage outlaw", "vanquisher", "matriarch"]
+          }
+        },
+        {
+          "id": "crimson_factions",
+          "title": "Factions, Quests & Misc",
+          "color": "#FB923C",
+          "match": {
+            "keywords": ["faction", "mage", "barbarian", "volcano", "sulphur", "heavy pearl", "mycelium", "red sand"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the_end",
+      "title": "The End",
+      "subtitle": "Zealots, Dragons, Endstone Protector & Ender Nodes",
+      "color": "#D946EF",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["THE_END"]
+      },
+      "sections": [
+        {
+          "id": "zealots",
+          "title": "Zealots & Summoning Eyes",
+          "color": "#D946EF",
+          "match": {
+            "keywords": ["zealot", "bruiser", "summoning eye", "eye"]
+          }
+        },
+        {
+          "id": "dragons_golem",
+          "title": "Dragons & Endstone Protector",
+          "color": "#A855F7",
+          "match": {
+            "keywords": ["dragon", "endstone", "protector", "golem", "nest"]
+          }
+        },
+        {
+          "id": "ender_nodes",
+          "title": "Ender Nodes & End Race",
+          "color": "#C084FC",
+          "match": {
+            "keywords": ["ender node", "mite", "end race", "void sepulture"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "foraging",
+      "title": "Foraging & Hunting",
+      "subtitle": "Galatea, trees, hunting, shards & attributes",
+      "color": "#10B981",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["FORAGING"]
+      },
+      "sections": [
+        {
+          "id": "galatea_trees",
+          "title": "Galatea & Trees",
+          "color": "#10B981",
+          "match": {
+            "keywords": ["galatea", "tree", "sweep", "axe", "log", "forest", "park", "foraging"]
+          }
+        },
+        {
+          "id": "hunting_shards",
+          "title": "Hunting, Shards & Attributes",
+          "color": "#34D399",
+          "match": {
+            "keywords": ["hunting", "lasso", "shard", "attribute", "fusion", "trap"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "combat",
+      "title": "Combat & Events",
+      "subtitle": "Diana, Rift, Seasonal Events, Mayor & Bestiary",
+      "color": "#F43F5E",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["COMBAT"]
+      },
+      "sections": [
+        {
+          "id": "diana",
+          "title": "Diana & Mythological",
+          "color": "#EAB308",
+          "match": {
+            "mods": ["sbo"],
+            "keywords": ["diana", "mythological", "burrow", "inquisitor", "griffin", "spade", "gaia", "minos", "champion", "sphinx", "crown of avarice", "chimera"]
+          }
+        },
+        {
+          "id": "rift",
+          "title": "The Rift",
+          "color": "#A855F7",
+          "match": {
+            "keywords": ["rift", "enigma", "mirrorverse", "montezuma", "motes", "crux", "berberis", "caducous", "bacchic", "effigy", "dreadfarm"]
+          }
+        },
+        {
+          "id": "events",
+          "title": "Seasonal & Mayor Events",
+          "color": "#F59E0B",
+          "match": {
+            "keywords": ["hoppity", "chocolate", "egg", "spooky", "jerry", "winter", "gift", "carnival", "bingo", "mayor", "election", "dark auction"]
+          }
+        },
+        {
+          "id": "combat_bestiary",
+          "title": "Combat, Damage & Bestiary",
+          "color": "#F43F5E",
+          "match": {
+            "keywords": ["bestiary", "damage", "health", "mana", "cooldown", "ability", "waypoint"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "economy",
+      "title": "Economy & Bazaar",
+      "subtitle": "Bazaar, Auction House, Prices, Networth & Scam Protection",
+      "color": "#F59E0B",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["ECONOMY"]
+      },
+      "sections": [
+        {
+          "id": "bazaar",
+          "title": "Bazaar & Orders",
+          "color": "#FBBF24",
+          "match": {
+            "mods": ["btrbz"],
+            "keywords": ["bazaar", "bz", "order", "instant", "flip"]
+          }
+        },
+        {
+          "id": "auction_prices",
+          "title": "Auction House, Prices & Networth",
+          "color": "#F59E0B",
+          "match": {
+            "keywords": ["auction", "ah ", "lbin", "lowest bin", "price", "networth", "npc", "profit"]
+          }
+        },
+        {
+          "id": "scam_marketguard",
+          "title": "Scam & Market Protection",
+          "color": "#EF4444",
+          "match": {
+            "mods": ["marketguard", "scamscreener"],
+            "keywords": ["scam", "marketguard", "trade", "protect", "confirm", "warning"]
+          }
+        },
+        {
+          "id": "purse_bits",
+          "title": "Purse, Bank & Bits",
+          "color": "#EAB308",
+          "match": {
+            "keywords": ["purse", "bank", "bits", "coins", "sack", "cookie"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "title": "Inventory & Items",
+      "subtitle": "Experiments, Storage, Tooltips, Recipes & Inventory Buttons",
+      "color": "#EAB308",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["INVENTORY"]
+      },
+      "sections": [
+        {
+          "id": "experiments",
+          "title": "Experimentation Table",
+          "color": "#A855F7",
+          "match": {
+            "keywords": ["experiment", "superpair", "ultrasequencer", "chronomatron", "enchanting"]
+          }
+        },
+        {
+          "id": "storage_wardrobe",
+          "title": "Storage, Backpacks & Wardrobe",
+          "color": "#818CF8",
+          "match": {
+            "mods": ["enhanced_storage"],
+            "keywords": ["storage", "backpack", "ender chest", "echest", "wardrobe", "slot", "lock"]
+          }
+        },
+        {
+          "id": "tooltips_items",
+          "title": "Item Tooltips, Pets & Museum",
+          "color": "#EAB308",
+          "match": {
+            "keywords": ["tooltip", "lore", "star", "rarity", "enchant", "reforge", "pet", "museum", "talisman", "accessory", "armor", "equipment"]
+          }
+        },
+        {
+          "id": "recipes_crafting",
+          "title": "Recipes, Calculator & Crafting",
+          "color": "#14B8A6",
+          "match": {
+            "mods": ["skyrecipes"],
+            "keywords": ["recipe", "craft", "calculator", "anvil", "brew", "rrv"]
+          }
+        },
+        {
+          "id": "inv_buttons",
+          "title": "Inventory Buttons & Search",
+          "color": "#FB923C",
+          "match": {
+            "mods": ["inventorybuttons"],
+            "keywords": ["button", "hotkey", "search bar", "shortcut"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chat",
+      "title": "Chat & Party",
+      "subtitle": "Chat filters, Party Finder, Guild, Mentions & Co-op",
+      "color": "#6366F1",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["CHAT"]
+      },
+      "sections": [
+        {
+          "id": "chat_filters",
+          "title": "Chat Filters & Compacting",
+          "color": "#6366F1",
+          "match": {
+            "keywords": ["filter", "hide", "spam", "compact", "clean", "block", "suppress"]
+          }
+        },
+        {
+          "id": "party_pfinder",
+          "title": "Party & Party Finder",
+          "color": "#8B5CF6",
+          "match": {
+            "keywords": ["party", "pfinder", "party finder", "invite", "warp", "kick", "transfer", "command"]
+          }
+        },
+        {
+          "id": "mentions_social",
+          "title": "Mentions, Guild & Co-op",
+          "color": "#34D399",
+          "match": {
+            "keywords": ["mention", "ping", "guild", "coop", "whisper", "copy", "clickable", "timestamp", "auto gg", "emoji"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "hud",
+      "title": "HUD & Visuals",
+      "subtitle": "Scoreboard, Tab List, Bars, Entity Highlights & Sounds",
+      "color": "#38BDF8",
+      "autoGroupByMod": false,
+      "match": {
+        "featureTypes": ["HUD"]
+      },
+      "sections": [
+        {
+          "id": "scoreboard_tab",
+          "title": "Scoreboard & Tab List",
+          "color": "#22C55E",
+          "match": {
+            "mods": ["customscoreboard"],
+            "keywords": ["scoreboard", "tab", "tablist", "footer", "header"]
+          }
+        },
+        {
+          "id": "bars_overlays",
+          "title": "Bars, Overlays & Scale",
+          "color": "#38BDF8",
+          "match": {
+            "mods": ["scaleme"],
+            "keywords": ["action bar", "health bar", "mana bar", "overlay", "hud", "scale", "position", "status", "display", "tracker", "timer"]
+          }
+        },
+        {
+          "id": "highlights_render",
+          "title": "Highlights & Rendering",
+          "color": "#A855F7",
+          "match": {
+            "keywords": ["glow", "highlight", "outline", "render", "particle", "entity", "armor", "cape", "fog", "gamma", "fullbright", "visual", "color", "colour"]
+          }
+        },
+        {
+          "id": "sounds_alerts",
+          "title": "Sounds & Notifications",
+          "color": "#60A5FA",
+          "match": {
+            "mods": ["enhancedsoundcontrol"],
+            "keywords": ["sound", "sfx", "volume", "mute", "alert", "notification", "title", "toast"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "general",
+      "title": "General & Misc",
+      "subtitle": "Warps, keybinds & remaining settings",
+      "color": "#64748B",
+      "autoGroupByMod": true,
+      "match": {
+        "featureTypes": ["GENERAL"]
+      },
+      "sections": [
+        {
+          "id": "warps_nav",
+          "title": "Warps & Quick Navigation",
+          "color": "#8B5CF6",
+          "match": {
+            "mods": ["modernwarpmenu"],
+            "keywords": ["warp", "quick nav", "teleport", "hub", "island"]
+          }
+        },
+        {
+          "id": "keybinds_controls",
+          "title": "Controls & Keybinds",
+          "color": "#38BDF8",
+          "match": {
+            "keywords": ["keybind", "key", "hotkey", "mouse", "scroll"]
+          }
+        }
+      ]
+    }
+  ]
+}
