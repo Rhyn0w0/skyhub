@@ -133,7 +133,7 @@ public final class ResourcefulConfigAdapter implements ModAdapter {
 
                 String catTitle = extractConfigTitle(subConfig, catKey);
                 String nextCat = categoryPath.isEmpty() ? catTitle : categoryPath;
-                String nextSub = categoryPath.isEmpty() ? "" : (subcategoryPath.isEmpty() ? catTitle : subcategoryPath + " / " + catTitle);
+                String nextSub = categoryPath.isEmpty() ? "" : (subcategoryPath.isEmpty() ? catTitle : subcategoryPath + " \u203A " + catTitle);
 
                 traverseConfig(ctx, mod, rootConfig, subConfig, nextCat, nextSub, colorOptionKey, rangeOptionKey, depth + 1);
             }
@@ -181,7 +181,7 @@ public final class ResourcefulConfigAdapter implements ModAdapter {
             if (subElements instanceof List<?> list) {
                 String subName = extractEntryTitle(entry, elementId);
                 String nextCat = categoryPath.isEmpty() ? subName : categoryPath;
-                String nextSub = categoryPath.isEmpty() ? "" : (subcategoryPath.isEmpty() ? subName : subcategoryPath + " / " + subName);
+                String nextSub = categoryPath.isEmpty() ? "" : (subcategoryPath.isEmpty() ? subName : subcategoryPath + " \u203A " + subName);
                 for (Object child : list) {
                     processElement(ctx, mod, rootConfig, child, nextCat, nextSub, colorOptionKey, rangeOptionKey, depth + 1);
                 }

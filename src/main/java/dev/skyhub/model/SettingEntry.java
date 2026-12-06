@@ -261,7 +261,8 @@ public final class SettingEntry {
         String spaced = cleaned
             .replace('_', ' ')
             .replace('-', ' ')
-            .replaceAll("([a-z0-9])([A-Z])", "$1 $2");
+            .replaceAll("([a-z0-9])([A-Z])", "$1 $2")
+            .replaceAll("(?<=[A-Za-z][a-z])(?=[0-9])", " ");
         StringBuilder out = new StringBuilder(spaced.length());
         boolean capNext = true;
         for (int i = 0; i < spaced.length(); i++) {

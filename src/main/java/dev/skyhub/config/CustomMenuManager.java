@@ -296,19 +296,21 @@ public final class CustomMenuManager {
         }
 
         String catchAllId = layout.catchAllSectionId != null ? layout.catchAllSectionId.trim() : "";
-        Set<String> claimedSettingIds = new HashSet<>();
+        Map<String, FeatureCategory> categoryCache = new LinkedHashMap<>(scopedSettings.size());
+        for (SettingEntry entry : scopedSettings) {
+            categoryCache.put(entry.id(), FeatureCategory.classify(entry));
+        }
 
         for (SettingEntry entry : scopedSettings) {
             boolean matched = false;
             for (int i = 0; i < layout.sections.size(); i++) {
                 String id = resolvedIds.get(i);
                 if (!catchAllId.isEmpty() && id.equalsIgnoreCase(catchAllId)) {
-                    continue; // let catch-all run in pass 2 unless it has explicit positive rules? Actually evaluate explicit non-catchAll first
+                    continue;
                 }
                 CustomMenuLayout.MenuSection sec = layout.sections.get(i);
-                if (matchesSectionTree(sec, entry)) {
+                if (matchesSectionTree(sec, entry, categoryCache)) {
                     bucketMap.get(id).add(entry);
-                    claimedSettingIds.add(entry.id());
                     matched = true;
                     break;
                 }
@@ -320,7 +322,6 @@ public final class CustomMenuManager {
                         CustomMenuLayout.MenuSection catchSec = layout.sections.get(i);
                         if (!isExcluded(catchSec.match, entry)) {
                             bucketMap.get(id).add(entry);
-                            claimedSettingIds.add(entry.id());
                         }
                         break;
                     }
@@ -337,7 +338,7 @@ public final class CustomMenuManager {
             int accent = CustomMenuLayout.parseColor(sec.color, SkyHubTheme.ACCENT_CYAN);
             List<SettingEntry> entries = bucketMap.getOrDefault(id, List.of());
 
-            List<SettingTreeBuilder.SectionNode> roots = buildSectionTree(sec, entries);
+            List<SettingTreeBuilder.SectionNode> roots = buildSectionTree(sec, entries, categoryCache);
             result.add(new EvaluatedSection(id, title, subtitle, accent, sec.dividerAfter, entries, roots));
         }
 
@@ -346,7 +347,8 @@ public final class CustomMenuManager {
 
     private static List<SettingTreeBuilder.SectionNode> buildSectionTree(
         CustomMenuLayout.MenuSection topSection,
-        List<SettingEntry> entries
+        List<SettingEntry> entries,
+        Map<String, FeatureCategory> categoryCache
     ) {
         if (entries.isEmpty()) return List.of();
 
@@ -357,7 +359,7 @@ public final class CustomMenuManager {
 
             for (int i = 0; i < topSection.sections.size(); i++) {
                 CustomMenuLayout.MenuSection child = topSection.sections.get(i);
-                SettingTreeBuilder.SectionNode node = buildExplicitNode(child, entries, claimed, "c" + i, 0);
+                SettingTreeBuilder.SectionNode node = buildExplicitNode(child, entries, claimed, "c" + i, 0, categoryCache);
                 if (node != null && node.totalSettings() > 0) {
                     roots.add(node);
                 }
@@ -403,7 +405,8 @@ public final class CustomMenuManager {
         List<SettingEntry> pool,
         Set<String> claimed,
         String keyPath,
-        int depth
+        int depth,
+        Map<String, FeatureCategory> categoryCache
     ) {
         String title = (sec.title != null && !sec.title.isBlank()) ? sec.title : "Group";
         int accent = CustomMenuLayout.parseColor(sec.color, SkyHubTheme.ACCENT_CYAN);
@@ -412,7 +415,7 @@ public final class CustomMenuManager {
         List<SettingEntry> matchedHere = new ArrayList<>();
         for (SettingEntry e : pool) {
             if (claimed.contains(e.id())) continue;
-            if (matchesSectionTree(sec, e)) {
+            if (matchesSectionTree(sec, e, categoryCache)) {
                 matchedHere.add(e);
             }
         }
@@ -421,7 +424,7 @@ public final class CustomMenuManager {
             for (int i = 0; i < sec.sections.size(); i++) {
                 CustomMenuLayout.MenuSection child = sec.sections.get(i);
                 SettingTreeBuilder.SectionNode childNode = buildExplicitNode(
-                    child, matchedHere, claimed, keyPath + "\u001F" + i, depth + 1
+                    child, matchedHere, claimed, keyPath + "\u001F" + i, depth + 1, categoryCache
                 );
                 if (childNode != null && childNode.totalSettings() > 0) {
                     node.children().put(childNode.key(), childNode);
@@ -461,17 +464,25 @@ public final class CustomMenuManager {
     }
 
     public static boolean matchesSectionTree(CustomMenuLayout.MenuSection sec, SettingEntry entry) {
+        return matchesSectionTree(sec, entry, null);
+    }
+
+    private static boolean matchesSectionTree(
+        CustomMenuLayout.MenuSection sec,
+        SettingEntry entry,
+        Map<String, FeatureCategory> categoryCache
+    ) {
         if (sec == null || entry == null) return false;
         if (isExcluded(sec.match, entry)) return false;
 
         // When a section defines its own positive matchers, it acts as a strict scope gate
         // so child section keywords only partition entries belonging to this section.
         if (sec.match != null && sec.match.hasPositiveMatchers()) {
-            return matchesRule(sec.match, entry);
+            return matchesRule(sec.match, entry, categoryCache);
         }
         if (sec.sections != null) {
             for (CustomMenuLayout.MenuSection child : sec.sections) {
-                if (matchesSectionTree(child, entry)) {
+                if (matchesSectionTree(child, entry, categoryCache)) {
                     return true;
                 }
             }
@@ -495,6 +506,14 @@ public final class CustomMenuManager {
     }
 
     public static boolean matchesRule(CustomMenuLayout.MatchRule rule, SettingEntry entry) {
+        return matchesRule(rule, entry, null);
+    }
+
+    private static boolean matchesRule(
+        CustomMenuLayout.MatchRule rule,
+        SettingEntry entry,
+        Map<String, FeatureCategory> categoryCache
+    ) {
         if (rule == null || !rule.hasPositiveMatchers()) return false;
         if (isExcluded(rule, entry)) return false;
 
@@ -507,7 +526,9 @@ public final class CustomMenuManager {
 
         // FeatureCategory match
         if (rule.featureTypes != null && !rule.featureTypes.isEmpty()) {
-            FeatureCategory cat = FeatureCategory.classify(entry);
+            FeatureCategory cat = categoryCache != null
+                ? categoryCache.computeIfAbsent(entry.id(), k -> FeatureCategory.classify(entry))
+                : FeatureCategory.classify(entry);
             for (String ft : rule.featureTypes) {
                 if (ft != null && (ft.equalsIgnoreCase(cat.name()) || ft.equalsIgnoreCase(cat.displayName()))) {
                     return true;
@@ -524,30 +545,24 @@ public final class CustomMenuManager {
             }
         }
 
-        // Category / Subcategory substring match
+        // Category / Subcategory word-boundary match
         if (rule.categories != null && !rule.categories.isEmpty()) {
-            String catText = (entry.category() + " " + entry.subcategory()).toLowerCase(Locale.ROOT);
+            String catNorm = FeatureCategory.normalizeForMatch(entry.category() + " " + entry.subcategory());
             for (String c : rule.categories) {
-                if (c != null && !c.isBlank() && catText.contains(c.toLowerCase(Locale.ROOT))) {
+                if (FeatureCategory.containsKeyword(catNorm, c)) {
                     return true;
                 }
             }
         }
 
-        // Keyword match across full searchable text
+        // Keyword word-boundary match against category + subcategory + name
+        // (intentionally excludes description and modName to prevent false floods like "Skyblocker" -> "lock"/"block")
         if (rule.keywords != null && !rule.keywords.isEmpty()) {
-            StringBuilder sb = new StringBuilder();
-            sb.append(entry.category()).append(' ')
-              .append(entry.subcategory()).append(' ')
-              .append(entry.name()).append(' ')
-              .append(entry.description()).append(' ')
-              .append(entry.modName());
-            for (String t : entry.searchTags()) {
-                sb.append(' ').append(t);
-            }
-            String full = sb.toString().toLowerCase(Locale.ROOT);
+            String textNorm = FeatureCategory.normalizeForMatch(
+                entry.category() + " " + entry.subcategory() + " " + entry.name()
+            );
             for (String kw : rule.keywords) {
-                if (kw != null && !kw.isBlank() && full.contains(kw.toLowerCase(Locale.ROOT))) {
+                if (FeatureCategory.containsKeyword(textNorm, kw)) {
                     return true;
                 }
             }

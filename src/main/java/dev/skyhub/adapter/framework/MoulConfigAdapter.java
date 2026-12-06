@@ -40,10 +40,26 @@ public final class MoulConfigAdapter {
             Object category = catEntry.getValue();
             if (category == null) continue;
 
-            String catName = Reflect.extractText(Reflect.invoke(category, "getDisplayName"));
-            if (catName.isBlank()) {
-                catName = SettingEntry.formatIdentifier(String.valueOf(catEntry.getKey()));
+            String catKey = String.valueOf(catEntry.getKey());
+            String ownName = extractCategoryDisplayName(category, catKey);
+
+            // Walk MoulConfig parent category chain (e.g. SkyHanni GUI -> Compact Tab List / Custom Scoreboard / Chroma / Cosmetic)
+            List<String> chain = new ArrayList<>();
+            chain.add(ownName);
+            Object cursor = category;
+            for (int depth = 0; depth < 6; depth++) {
+                Object parentIdObj = Reflect.invoke(cursor, "getParentCategoryId");
+                if (!(parentIdObj instanceof String parentId) || parentId.isBlank()) break;
+                Object parentCat = categories.get(parentId);
+                if (parentCat == null || parentCat == cursor) break;
+                chain.addFirst(extractCategoryDisplayName(parentCat, parentId));
+                cursor = parentCat;
             }
+
+            String topCatName = chain.getFirst();
+            String subPrefix = chain.size() > 1
+                ? String.join(" \u203A ", chain.subList(1, chain.size()))
+                : "";
 
             // Build accordionId -> accordion title map for clean subcategory breadcrumbs
             Map<?, ?> anchors = Reflect.invoke(category, "getAccordionAnchors") instanceof Map<?, ?> m ? m : Map.of();
@@ -54,7 +70,7 @@ public final class MoulConfigAdapter {
             for (Object option : options) {
                 if (option == null) continue;
                 try {
-                    if (collectOption(ctx, mod, catName, anchors, option, saveHook)) {
+                    if (collectOption(ctx, mod, topCatName, subPrefix, anchors, option, saveHook)) {
                         added++;
                     }
                 } catch (Throwable ignored) {
@@ -65,10 +81,16 @@ public final class MoulConfigAdapter {
         return added;
     }
 
+    private static String extractCategoryDisplayName(Object category, String fallbackKey) {
+        String name = Reflect.extractText(Reflect.invoke(category, "getDisplayName"));
+        return name.isBlank() ? SettingEntry.formatIdentifier(fallbackKey) : name;
+    }
+
     private static boolean collectOption(
         AdapterContext ctx,
         ModEntry mod,
         String categoryName,
+        String subcategoryPrefix,
         Map<?, ?> accordionAnchors,
         Object option,
         Runnable saveHook
@@ -105,12 +127,20 @@ public final class MoulConfigAdapter {
         }
         String description = Reflect.extractText(Reflect.invoke(option, "getDescription"));
 
-        // Subcategory from accordion anchor if nested
-        String subcategory = "";
+        // Subcategory from parent category chain + accordion anchor if nested
+        String accordionName = "";
         Object accId = Reflect.invoke(option, "getAccordionId");
         if (accId instanceof Integer id && id >= 0 && accordionAnchors.containsKey(id)) {
             Object anchorOpt = accordionAnchors.get(id);
-            subcategory = Reflect.extractText(Reflect.invoke(anchorOpt, "getName"));
+            accordionName = Reflect.extractText(Reflect.invoke(anchorOpt, "getName"));
+        }
+        String subcategory;
+        if (subcategoryPrefix.isBlank()) {
+            subcategory = accordionName;
+        } else if (accordionName.isBlank()) {
+            subcategory = subcategoryPrefix;
+        } else {
+            subcategory = subcategoryPrefix + " \u203A " + accordionName;
         }
 
         // Extract @SearchTag[]

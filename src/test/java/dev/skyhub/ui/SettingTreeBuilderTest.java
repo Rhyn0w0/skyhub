@@ -77,4 +77,30 @@ class SettingTreeBuilderTest {
             .toList();
         assertEquals(List.of("Skyblocker", "Solvers", "Terminals"), headerTitles);
     }
+
+    @Test
+    void preservesNativeOrderAndSkipsSelectedScopedCategory() {
+        List<SettingEntry> entries = List.of(
+            setting("skyblocker", "Skyblocker", "Dungeons", "Solvers", "Blaze"),
+            setting("skyblocker", "Skyblocker", "Dungeons", "Bazaar/AH", "Profit"),
+            setting("skyblocker", "Skyblocker", "Dungeons", "Map", "Dungeon Map")
+        );
+
+        // When scoped to "Dungeons", skip redundant "Dungeons" root and keep native order (Solvers, Bazaar/AH, Map)
+        var roots = SettingTreeBuilder.buildTree(entries, false, "Dungeons");
+        List<String> titles = roots.stream().map(SettingTreeBuilder.SectionNode::title).toList();
+        assertEquals(List.of("Solvers", "Bazaar/AH", "Map"), titles);
+    }
+
+    @Test
+    void preservesAmpersandSubsectionsInSingleModScopedView() {
+        List<SettingEntry> entries = List.of(
+            setting("mod", "Mod", "Chat & Party", "Chat", "Compact Chat"),
+            setting("mod", "Mod", "Chat & Party", "Party", "Auto Warp")
+        );
+
+        var roots = SettingTreeBuilder.buildTree(entries, false, "Chat & Party");
+        List<String> titles = roots.stream().map(SettingTreeBuilder.SectionNode::title).toList();
+        assertEquals(List.of("Chat", "Party"), titles);
+    }
 }

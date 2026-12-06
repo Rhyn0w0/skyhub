@@ -73,4 +73,15 @@ class FuzzySearchIndexTest {
         var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("pwdr", null, false, true));
         assertEquals(1, res.size());
     }
+
+    @Test
+    void avoidsLooseSubsequenceNoiseOnMultiTokenQueries() {
+        List<SettingEntry> entries = List.of(
+            boolSetting("feesh", "Feesh", "Economy", "Auction prices API", "Select auction API source", true),
+            boolSetting("skyhanni", "SkyHanni", "Farming", "Medal Prices", "Shows Jacob auction medal value", true)
+        );
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("auction prices api", null, false, true));
+        assertEquals(1, res.size());
+        assertEquals("Auction prices API", res.getFirst().name());
+    }
 }
