@@ -1,0 +1,335 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.zip.ZipFile
+
+abstract class SyncSkyblockEnhancedTask extends DefaultTask {
+    @Input
+    abstract Property<String> getProjectSlug()
+
+    @Input
+    abstract Property<String> getMinecraftVersion()
+
+    @Input
+    abstract Property<Boolean> getForceRefresh()
+
+    @Input
+    abstract Property<Boolean> getOfflineMode()
+
+    @Internal
+    abstract DirectoryProperty getRunDir()
+
+    @Internal
+    abstract DirectoryProperty getTempDir()
+
+    SyncSkyblockEnhancedTask() {
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    void sync() {
+        Path runPath = runDir.get().asFile.toPath().toAbsolutePath().normalize()
+        Files.createDirectories(runPath)
+
+        Path stateFile = runPath.resolve(".sbe-state.json")
+        Map state = loadState(stateFile)
+
+        if (offlineMode.get()) {
+            if (state != null) {
+                logger.lifecycle("Offline mode: using existing SkyBlock Enhanced ${state.versionNumber} in ${runPath}")
+                return
+            }
+            throw new GradleException("Offline mode requested (-Pskyhub.sbeOffline=true) but no SkyBlock Enhanced install exists in ${runPath}.")
+        }
+
+        HttpClient http = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .connectTimeout(Duration.ofSeconds(20))
+            .build()
+
+        String slug = projectSlug.get()
+        String mcVer = minecraftVersion.get()
+        String encodedGameVersions = URLEncoder.encode("[\"${mcVer}\"]", StandardCharsets.UTF_8)
+        String encodedLoaders = URLEncoder.encode("[\"fabric\"]", StandardCharsets.UTF_8)
+        String apiUrl = "https://api.modrinth.com/v2/project/${slug}/version?game_versions=${encodedGameVersions}&loaders=${encodedLoaders}"
+
+        logger.lifecycle("Checking Modrinth for latest ${slug} (Minecraft ${mcVer})...")
+        HttpResponse<String> versionsResp = sendGetString(http, apiUrl)
+        if (versionsResp.statusCode() != 200) {
+            throw new GradleException("Failed to query Modrinth API (${versionsResp.statusCode()}): ${apiUrl}")
+        }
+
+        List versions = (List) new JsonSlurper().parseText(versionsResp.body())
+        if (versions == null || versions.isEmpty()) {
+            throw new GradleException("No Modrinth versions found for '${slug}' on Fabric ${mcVer}.")
+        }
+
+        Map latest = (Map) versions[0]
+        String latestId = latest.id as String
+        String latestVersionNumber = latest.version_number as String
+        List filesList = (List) latest.files
+        Map mrpackFile = (Map) (filesList.find { it.primary } ?: filesList.find { (it.filename as String)?.endsWith(".mrpack") } ?: filesList[0])
+        String mrpackUrl = mrpackFile.url as String
+        String mrpackName = mrpackFile.filename as String
+
+        boolean force = forceRefresh.get()
+        if (!force && state != null && state.versionId == latestId) {
+            List<String> prevManaged = (state.managedFiles ?: []) as List<String>
+            boolean allPresent = prevManaged.every { Files.isRegularFile(runPath.resolve(it)) }
+            if (allPresent) {
+                SyncSkyblockEnhancedTask.ensureModernFixDevenvDisabled(runPath)
+                logger.lifecycle("SkyBlock Enhanced ${latestVersionNumber} is already up to date (${prevManaged.size()} managed files).")
+                return
+            }
+            logger.lifecycle("Some managed pack files are missing; repairing SkyBlock Enhanced ${latestVersionNumber}...")
+        } else {
+            logger.lifecycle("Syncing SkyBlock Enhanced ${latestVersionNumber} (${mrpackName})...")
+        }
+
+        Path tempPath = tempDir.get().asFile.toPath()
+        Files.createDirectories(tempPath)
+        Path downloadedMrpack = tempPath.resolve(mrpackName)
+        downloadFile(http, [mrpackUrl], downloadedMrpack, null)
+
+        Set<String> newManagedFiles = new LinkedHashSet<>()
+        List<Map> downloadsToRun = []
+
+        new ZipFile(downloadedMrpack.toFile()).withCloseable { ZipFile zf ->
+            def indexEntry = zf.getEntry("modrinth.index.json")
+            if (indexEntry == null) {
+                throw new GradleException("Invalid .mrpack: missing modrinth.index.json")
+            }
+            Map index = (Map) new JsonSlurper().parse(zf.getInputStream(indexEntry), "UTF-8")
+            List indexFiles = (List) (index.files ?: [])
+
+            for (Object item : indexFiles) {
+                Map entry = (Map) item
+                Map env = (Map) (entry.env ?: [:])
+                if (env.client == "unsupported") {
+                    continue
+                }
+
+                String relPath = (entry.path as String).replace('\\', '/')
+                if (SyncSkyblockEnhancedTask.shouldSkipPackFile(relPath)) {
+                    logger.info("Skipping pack file provided by workspace/Loom: ${relPath}")
+                    continue
+                }
+
+                Path dest = SyncSkyblockEnhancedTask.safeResolve(runPath, relPath)
+                newManagedFiles.add(relPath)
+
+                String expectedSha1 = (entry.hashes instanceof Map) ? (entry.hashes.sha1 as String) : null
+                if (Files.isRegularFile(dest) && expectedSha1 != null && expectedSha1.equalsIgnoreCase(SyncSkyblockEnhancedTask.sha1Hex(dest))) {
+                    continue
+                }
+
+                List<String> urls = (entry.downloads ?: []) as List<String>
+                if (!urls.isEmpty()) {
+                    downloadsToRun.add([relPath: relPath, dest: dest, urls: urls, sha1: expectedSha1])
+                }
+            }
+
+            if (!downloadsToRun.isEmpty()) {
+                logger.lifecycle("Downloading ${downloadsToRun.size()} mod/resource file(s)...")
+                def pool = Executors.newFixedThreadPool(8)
+                try {
+                    def futures = downloadsToRun.collect { Map job ->
+                        pool.submit({
+                            SyncSkyblockEnhancedTask.downloadFile(http, (List<String>) job.urls, (Path) job.dest, (String) job.sha1)
+                            return job.relPath
+                        } as Callable<String>)
+                    }
+                    futures.each { it.get() }
+                } finally {
+                    pool.shutdownNow()
+                }
+            }
+
+            // Apply overrides/ first, then client-overrides/ on top
+            SyncSkyblockEnhancedTask.extractOverrides(zf, "overrides/", runPath, force, newManagedFiles)
+            SyncSkyblockEnhancedTask.extractOverrides(zf, "client-overrides/", runPath, force, newManagedFiles)
+        }
+
+        // Remove stale files from previous pack version
+        List<String> oldManaged = (state?.managedFiles ?: []) as List<String>
+        int removedCount = 0
+        for (String oldRel : oldManaged) {
+            if (!newManagedFiles.contains(oldRel)) {
+                Path oldFile = safeResolve(runPath, oldRel)
+                if (Files.isRegularFile(oldFile) && Files.deleteIfExists(oldFile)) {
+                    removedCount++
+                }
+            }
+        }
+        if (removedCount > 0) {
+            logger.lifecycle("Removed ${removedCount} obsolete file(s) from previous pack version.")
+        }
+
+        SyncSkyblockEnhancedTask.ensureModernFixDevenvDisabled(runPath)
+
+        Map newState = [
+            projectSlug  : slug,
+            minecraft    : mcVer,
+            versionId    : latestId,
+            versionNumber: latestVersionNumber,
+            filename     : mrpackName,
+            managedFiles : newManagedFiles.toList().sort()
+        ]
+        Files.writeString(stateFile, JsonOutput.prettyPrint(JsonOutput.toJson(newState)), StandardCharsets.UTF_8)
+        logger.lifecycle("SkyBlock Enhanced ${latestVersionNumber} ready in ${runPath} (${newManagedFiles.size()} files synced).")
+    }
+
+    static void ensureModernFixDevenvDisabled(Path runPath) {
+        // ModernFix's devenv.MinecraftMixin targets a non-static createUserApiService signature
+        // that changed in MC 26.2; disable only that devenv-only mixin in run/config.
+        Path cfg = runPath.resolve("config/modernfix-mixins.properties")
+        Files.createDirectories(cfg.parent)
+        String content = Files.isRegularFile(cfg) ? Files.readString(cfg, StandardCharsets.UTF_8) : ""
+        boolean hasOverride = content.readLines().any { it.trim().startsWith("mixin.devenv=") }
+        if (!hasOverride) {
+            String suffix = (content.isEmpty() || content.endsWith("\n")) ? "" : "\n"
+            Files.writeString(cfg, content + suffix + "mixin.devenv=false\n", StandardCharsets.UTF_8)
+        }
+    }
+
+    static boolean shouldSkipPackFile(String relPath) {
+        String lower = relPath.toLowerCase(Locale.ROOT)
+        if (!lower.startsWith("mods/") || !lower.endsWith(".jar")) {
+            return false
+        }
+        String fileName = lower.substring("mods/".length())
+        // Loom already puts fabric-api on the classpath; workspace provides skyhub itself
+        return fileName.startsWith("fabric-api-") || fileName.startsWith("skyhub-")
+    }
+
+    static void extractOverrides(
+        ZipFile zf,
+        String prefix,
+        Path runPath,
+        boolean force,
+        Set<String> managedFiles
+    ) {
+        Set<String> preserveIfExists = ["options.txt", "servers.dat"] as Set<String>
+        def entries = zf.entries()
+        while (entries.hasMoreElements()) {
+            def entry = entries.nextElement()
+            if (entry.isDirectory() || !entry.name.startsWith(prefix)) {
+                continue
+            }
+            String relPath = entry.name.substring(prefix.length()).replace('\\', '/')
+            if (relPath.isEmpty() || shouldSkipPackFile(relPath)) {
+                continue
+            }
+            Path dest = safeResolve(runPath, relPath)
+            managedFiles.add(relPath)
+            if (!force && preserveIfExists.contains(relPath) && Files.isRegularFile(dest)) {
+                continue
+            }
+            Files.createDirectories(dest.parent)
+            zf.getInputStream(entry).withCloseable { input ->
+                Files.copy(input, dest, StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+
+    static Path safeResolve(Path root, String relPath) {
+        Path resolved = root.resolve(relPath).normalize()
+        if (!resolved.startsWith(root)) {
+            throw new GradleException("Refusing to write outside run directory: ${relPath}")
+        }
+        return resolved
+    }
+
+    static Map loadState(Path stateFile) {
+        if (!Files.isRegularFile(stateFile)) {
+            return null
+        }
+        try {
+            return (Map) new JsonSlurper().parse(stateFile.toFile(), "UTF-8")
+        } catch (Exception ignored) {
+            return null
+        }
+    }
+
+    static HttpResponse<String> sendGetString(HttpClient http, String url) {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+            .header("User-Agent", "skyhub-gradle-sync/1.0 (https://github.com/Rhyn0w0/skyhub)")
+            .timeout(Duration.ofSeconds(30))
+            .GET()
+            .build()
+        return http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    }
+
+    static void downloadFile(HttpClient http, List<String> urls, Path dest, String expectedSha1) {
+        Files.createDirectories(dest.parent)
+        Path tmp = dest.resolveSibling(dest.fileName.toString() + ".part")
+        Exception lastErr = null
+        for (String url : urls) {
+            try {
+                HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                    .header("User-Agent", "skyhub-gradle-sync/1.0 (https://github.com/Rhyn0w0/skyhub)")
+                    .timeout(Duration.ofSeconds(60))
+                    .GET()
+                    .build()
+                HttpResponse<Path> resp = http.send(req, HttpResponse.BodyHandlers.ofFile(tmp))
+                if (resp.statusCode() != 200) {
+                    throw new IOException("HTTP ${resp.statusCode()} for ${url}")
+                }
+                if (expectedSha1 != null && !expectedSha1.equalsIgnoreCase(sha1Hex(tmp))) {
+                    throw new IOException("SHA-1 mismatch for ${dest.fileName} from ${url}")
+                }
+                Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING)
+                return
+            } catch (Exception e) {
+                lastErr = e
+                Files.deleteIfExists(tmp)
+            }
+        }
+        throw new GradleException("Failed to download ${dest.fileName}: ${lastErr?.message}", lastErr)
+    }
+
+    static String sha1Hex(Path file) {
+        MessageDigest md = MessageDigest.getInstance("SHA-1")
+        Files.newInputStream(file).withCloseable { input ->
+            byte[] buf = new byte[8192]
+            int n
+            while ((n = input.read(buf)) != -1) {
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().collect { String.format("%02x", it) }.join("")
+    }
+}
+
+def syncTask = tasks.register("syncSkyblockEnhanced", SyncSkyblockEnhancedTask) {
+    group = "skyhub"
+    description = "Downloads or updates the latest SkyBlock Enhanced modpack from Modrinth into run/."
+    projectSlug.set(providers.gradleProperty("skyhub.sbeSlug").orElse("skyblock-enhanced"))
+    minecraftVersion.set(project.minecraft_version.toString())
+    forceRefresh.set(providers.gradleProperty("skyhub.sbeForce").map { it.toBoolean() }.orElse(false))
+    offlineMode.set(providers.gradleProperty("skyhub.sbeOffline").map { it.toBoolean() }.orElse(false))
+    runDir.set(layout.projectDirectory.dir("run"))
+    tempDir.set(layout.buildDirectory.dir("tmp/skyblock-enhanced"))
+}
+
+tasks.named("runClient").configure {
+    mustRunAfter(syncTask)
+}
+
+tasks.register("runSkyblockEnhanced") {
+    group = "skyhub"
+    description = "Syncs the latest SkyBlock Enhanced pack from Modrinth and launches Minecraft with SkyHub + DevAuth."
+    dependsOn(syncTask, tasks.named("runClient"))
+}

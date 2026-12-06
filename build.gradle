@@ -16,6 +16,10 @@ repositories {
         name = 'Terraformers'
         url = 'https://maven.terraformersmc.com/releases/'
     }
+    maven {
+        name = 'DevAuth'
+        url = 'https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1'
+    }
     mavenCentral()
 }
 
@@ -27,10 +31,27 @@ dependencies {
     // Optional ModMenu integration (compile-only; gracefully guarded at runtime)
     compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
 
+    // Dev-only Microsoft auth for ./gradlew runClient / runSkyblockEnhanced (never bundled into built jar)
+    localRuntime "me.djtheredstoner:DevAuth-fabric:1.2.2"
+
     // Unit testing for search index, normalization, adapter isolation, and HUD snapping
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+loom {
+    runs {
+        client {
+            vmArg("-Xmx4G")
+            def enableDevAuth = providers.gradleProperty("skyhub.devauth").map { it.toBoolean() }.orElse(true).get()
+            if (enableDevAuth) {
+                vmArg("-Ddevauth.enabled=true")
+                def devAuthAccount = providers.gradleProperty("skyhub.devauthAccount").orElse("main").get()
+                vmArg("-Ddevauth.account=${devAuthAccount}")
+            }
+        }
+    }
 }
 
 processResources {
@@ -73,6 +94,8 @@ jar {
         rename { "${it}_${archiveBase}" }
     }
 }
+
+apply from: "gradle/skyblock-enhanced.gradle"
 
 def resolvedVersionStr = project.version.toString()
 def inferredVersionType = System.getenv("MODRINTH_VERSION_TYPE") ?: (
