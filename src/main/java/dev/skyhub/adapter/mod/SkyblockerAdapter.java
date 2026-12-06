@@ -37,19 +37,20 @@ public final class SkyblockerAdapter implements ModAdapter {
     private static final List<String> CATEGORY_CLASSES = List.of(
         "de.hysky.skyblocker.config.categories.GeneralCategory",
         "de.hysky.skyblocker.config.categories.UIAndVisualsCategory",
+        "de.hysky.skyblocker.config.categories.HelperCategory",
         "de.hysky.skyblocker.config.categories.DungeonsCategory",
+        "de.hysky.skyblocker.config.categories.ForagingCategory",
+        "de.hysky.skyblocker.config.categories.CrimsonIsleCategory",
         "de.hysky.skyblocker.config.categories.MiningCategory",
         "de.hysky.skyblocker.config.categories.FarmingCategory",
-        "de.hysky.skyblocker.config.categories.ForagingCategory",
-        "de.hysky.skyblocker.config.categories.SlayersCategory",
-        "de.hysky.skyblocker.config.categories.CrimsonIsleCategory",
         "de.hysky.skyblocker.config.categories.HuntingCategory",
         "de.hysky.skyblocker.config.categories.OtherLocationsCategory",
-        "de.hysky.skyblocker.config.categories.HelperCategory",
+        "de.hysky.skyblocker.config.categories.SlayersCategory",
         "de.hysky.skyblocker.config.categories.ChatCategory",
-        "de.hysky.skyblocker.config.categories.EventNotificationsCategory",
         "de.hysky.skyblocker.config.categories.QuickNavigationCategory",
-        "de.hysky.skyblocker.config.categories.MiscCategory"
+        "de.hysky.skyblocker.config.categories.EventNotificationsCategory",
+        "de.hysky.skyblocker.config.categories.MiscCategory",
+        "de.hysky.skyblocker.config.categories.DebugCategory"
     );
 
     @Override

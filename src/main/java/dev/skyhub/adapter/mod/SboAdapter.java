@@ -87,7 +87,7 @@ public final class SboAdapter implements ModAdapter {
                     childName = SettingEntry.formatIdentifier(String.valueOf(Reflect.invoke(child, "getId")));
                 }
                 String nextCat = categoryPath.isEmpty() ? childName : categoryPath;
-                String nextSub = categoryPath.isEmpty() ? "" : (subcategoryPath.isEmpty() ? childName : subcategoryPath + " / " + childName);
+                String nextSub = categoryPath.isEmpty() ? "" : (subcategoryPath.isEmpty() ? childName : subcategoryPath + " \u203A " + childName);
                 added += collectCategory(ctx, mod, child, nextCat, nextSub, saveHook, depth + 1);
             }
         }
@@ -120,7 +120,7 @@ public final class SboAdapter implements ModAdapter {
             }
             if (subNameObj instanceof String sn && !sn.isBlank()) {
                 String cleanSub = Reflect.stripFormatting(sn);
-                fullSub = fullSub.isEmpty() ? cleanSub : (fullSub + " / " + cleanSub);
+                fullSub = fullSub.isEmpty() ? cleanSub : (fullSub + " \u203A " + cleanSub);
             }
         }
 

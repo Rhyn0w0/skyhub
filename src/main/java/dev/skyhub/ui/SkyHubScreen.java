@@ -247,9 +247,8 @@ public final class SkyHubScreen extends Screen {
             if (catCounts.size() > 1) {
                 modCats.add(new ModCategoryBucket("All Settings", modSettings.size()));
             }
-            catCounts.entrySet().stream()
-                .sorted(Comparator.comparing(Map.Entry::getKey, String.CASE_INSENSITIVE_ORDER))
-                .forEach(e -> modCats.add(new ModCategoryBucket(e.getKey(), e.getValue())));
+            // Preserve the mod's native top-level category order (from LinkedHashMap)
+            catCounts.forEach((catName, count) -> modCats.add(new ModCategoryBucket(catName, count)));
             visibleScopedCategories = modCats;
 
             if (selectedScopedCategory == null
@@ -259,7 +258,7 @@ public final class SkyHubScreen extends Screen {
 
             if (searching) {
                 filteredSettings = reg.search(new FuzzySearchIndex.FilterOptions(query, scopedModId, null, false, onlySkyBlock));
-                sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, false, null);
+                sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, false, (String) null);
             } else {
                 List<SettingEntry> chosen = new ArrayList<>();
                 boolean allCats = selectedScopedCategory == null || "All Settings".equals(selectedScopedCategory);
@@ -270,7 +269,9 @@ public final class SkyHubScreen extends Screen {
                     }
                 }
                 filteredSettings = chosen;
-                sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, false, null);
+                // Skip the redundant top-level category header when a single native category is selected
+                String redundantPrefix = allCats ? null : selectedScopedCategory;
+                sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, false, redundantPrefix);
             }
         } else if (activeCustomMenu != null || isByType()) {
             visibleScopedCategories = List.of();
@@ -295,7 +296,7 @@ public final class SkyHubScreen extends Screen {
 
             if (searching) {
                 filteredSettings = reg.search(new FuzzySearchIndex.FilterOptions(query, null, null, false, onlySkyBlock));
-                sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, true, null);
+                sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, true, (String) null);
             } else {
                 CustomMenuManager.EvaluatedSection activeSec = findSelectedCustomSection();
                 filteredSettings = activeSec != null ? activeSec.entries() : List.of();
@@ -314,7 +315,7 @@ public final class SkyHubScreen extends Screen {
             ));
 
             boolean includeModRoot = searching;
-            sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, includeModRoot, null);
+            sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, includeModRoot, (String) null);
         }
 
         if (resetExpansion) {
@@ -343,6 +344,15 @@ public final class SkyHubScreen extends Screen {
         }
         totalRowsHeight = total;
         clampScrolls();
+    }
+
+    private boolean areAllSectionsExpanded() {
+        if (sectionRoots.isEmpty()) return false;
+        Set<String> allKeys = new HashSet<>();
+        for (SettingTreeBuilder.SectionNode root : sectionRoots) {
+            collectAllKeys(root, allKeys);
+        }
+        return !allKeys.isEmpty() && expandedSections.containsAll(allKeys);
     }
 
     private void expandAllSections() {
@@ -504,7 +514,8 @@ public final class SkyHubScreen extends Screen {
         int dw = dropdownPopupW();
         int dh = dropdownPopupH();
 
-        SkyHubTheme.drawBox(g, dx, dy, dw, dh, SkyHubTheme.PANEL_BG, SkyHubTheme.ACCENT_CYAN);
+        int opaquePanelBg = 0xFF000000 | (SkyHubTheme.PANEL_BG & 0xFFFFFF);
+        SkyHubTheme.drawBox(g, dx, dy, dw, dh, opaquePanelBg, SkyHubTheme.ACCENT_CYAN);
         g.enableScissor(dx + 1, dy + 1, dx + dw - 1, dy + dh - 1);
 
         int y = dy + 4 - (int) modDropdownScroll;
@@ -828,7 +839,7 @@ public final class SkyHubScreen extends Screen {
             g.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, SkyHubTheme.BORDER_SUBTLE);
         }
 
-        if (hoveredForTooltip != null) {
+        if (hoveredForTooltip != null && editingStringEntry == null && !modDropdownOpen) {
             List<Component> lines = new ArrayList<>();
             lines.add(Component.literal(hoveredForTooltip.name()));
             lines.add(Component.literal(hoveredForTooltip.modName() + " \u203A " + hoveredForTooltip.breadcrumb()));
@@ -886,8 +897,8 @@ public final class SkyHubScreen extends Screen {
         int right = bx + bw - 8;
 
         if (!isSearching() && !sectionRoots.isEmpty()) {
-            boolean allCollapsed = expandedSections.isEmpty();
-            String label = allCollapsed ? "Expand All" : "Collapse";
+            boolean allExpanded = areAllSectionsExpanded();
+            String label = allExpanded ? "Collapse" : "Expand All";
             int w = 64;
             int x = right - w;
             boolean hov = mouseX >= x && mouseX <= x + w && mouseY >= by + 7 && mouseY <= by + 27;
@@ -1294,10 +1305,10 @@ public final class SkyHubScreen extends Screen {
                 int w = 64;
                 int x = right - w;
                 if (mx >= x && mx <= x + w) {
-                    if (expandedSections.isEmpty()) {
-                        expandAllSections();
-                    } else {
+                    if (areAllSectionsExpanded()) {
                         collapseAllSections();
+                    } else {
+                        expandAllSections();
                     }
                     return true;
                 }
@@ -1417,8 +1428,16 @@ public final class SkyHubScreen extends Screen {
             ctrlRight = resetX - 5;
         }
 
+        boolean inCtrlY = my >= ctrlY && my <= ctrlY + 20;
+
         switch (entry.type()) {
             case BOOLEAN -> {
+                int bw = 54;
+                int bx = ctrlRight - bw;
+                if (!inCtrlY || mx < bx || mx > bx + bw) {
+                    closeInlineStringEditor(true);
+                    return false;
+                }
                 closeInlineStringEditor(true);
                 if (entry.toggle()) {
                     showToast(entry.name() + ": " + entry.formattedValue() + " \u00B7 Saved to " + entry.modName());
@@ -1426,6 +1445,12 @@ public final class SkyHubScreen extends Screen {
                 return true;
             }
             case ENUM -> {
+                int bw = 116;
+                int bx = ctrlRight - bw;
+                if (!inCtrlY || mx < bx || mx > bx + bw) {
+                    closeInlineStringEditor(true);
+                    return false;
+                }
                 closeInlineStringEditor(true);
                 int delta = (button == 1) ? -1 : 1;
                 if (entry.cycleEnum(delta)) {
@@ -1435,6 +1460,7 @@ public final class SkyHubScreen extends Screen {
             }
             case INT, FLOAT, DOUBLE -> {
                 closeInlineStringEditor(true);
+                if (!inCtrlY) return false;
                 int plusX = ctrlRight - 16;
                 int sliderX = plusX - 3 - 84;
                 int minusX = sliderX - 3 - 16;
@@ -1463,15 +1489,27 @@ public final class SkyHubScreen extends Screen {
             case STRING -> {
                 int bw = 120;
                 int bx = ctrlRight - bw;
+                if (!inCtrlY || mx < bx || mx > bx + bw) {
+                    closeInlineStringEditor(true);
+                    return false;
+                }
                 openInlineStringEditor(entry, bx, ctrlY + 1, bw);
                 return true;
             }
             case ACTION -> {
+                int bw = 64;
+                int bx = ctrlRight - bw;
+                if (!inCtrlY || mx < bx || mx > bx + bw) {
+                    closeInlineStringEditor(true);
+                    return false;
+                }
+                closeInlineStringEditor(true);
                 entry.triggerAction();
                 showToast("Triggered " + entry.name());
                 return true;
             }
             default -> {
+                closeInlineStringEditor(true);
                 return false;
             }
         }

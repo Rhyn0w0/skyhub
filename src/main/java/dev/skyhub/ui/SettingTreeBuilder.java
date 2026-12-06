@@ -90,15 +90,40 @@ public final class SettingTreeBuilder {
         boolean includeModRoot,
         FeatureCategory redundantPrefix
     ) {
+        return buildTree(settings, includeModRoot, redundantPrefix != null ? redundantPrefix.displayName() : null, true);
+    }
+
+    /**
+     * Builds top-level SectionNodes recursively from filtered settings, preserving native insertion order.
+     *
+     * @param settings        matching settings
+     * @param includeModRoot  true when viewing By Type or global search (groups by Mod -> Category -> Subcategories),
+     *                        false when viewing a single selected Mod (groups by Category -> Subcategories)
+     * @param redundantPrefix optional sidebar category title to skip if duplicated as the first segment
+     */
+    public static List<SectionNode> buildTree(
+        List<SettingEntry> settings,
+        boolean includeModRoot,
+        String redundantPrefix
+    ) {
+        return buildTree(settings, includeModRoot, redundantPrefix, false);
+    }
+
+    private static List<SectionNode> buildTree(
+        List<SettingEntry> settings,
+        boolean includeModRoot,
+        String redundantPrefix,
+        boolean stripAmpersandParts
+    ) {
         if (settings == null || settings.isEmpty()) {
             return List.of();
         }
 
         Map<String, SectionNode> roots = new LinkedHashMap<>();
-        String skipLower = redundantPrefix != null ? redundantPrefix.displayName().toLowerCase(Locale.ROOT) : "";
+        String skipLower = redundantPrefix != null ? redundantPrefix.trim().toLowerCase(Locale.ROOT) : "";
 
         for (SettingEntry entry : settings) {
-            List<String> segments = extractPathSegments(entry, includeModRoot, skipLower);
+            List<String> segments = extractPathSegments(entry, includeModRoot, skipLower, stripAmpersandParts);
             if (segments.isEmpty()) {
                 segments = List.of("General");
             }
@@ -132,35 +157,36 @@ public final class SettingTreeBuilder {
             computeTotals(root);
         }
 
-        // Preserve logical order (mods by curated priority when includeModRoot, else alphabetical)
-        if (includeModRoot) {
-            // Roots already roughly in search/priority order; keep stable insertion order
-        } else {
-            rootList.sort(Comparator.comparing(SectionNode::title, String.CASE_INSENSITIVE_ORDER));
-        }
-
+        // Preserve native insertion order from adapters / search results
         return rootList;
     }
 
-    private static List<String> extractPathSegments(SettingEntry entry, boolean includeModRoot, String skipLower) {
+    private static List<String> extractPathSegments(
+        SettingEntry entry,
+        boolean includeModRoot,
+        String skipLower,
+        boolean stripAmpersandParts
+    ) {
         List<String> out = new ArrayList<>(4);
         if (includeModRoot) {
             out.add(entry.modName());
         }
 
         String cat = entry.category() != null ? entry.category().trim() : "";
-        if (!cat.isBlank() && !isRedundant(cat, skipLower) && !cat.equalsIgnoreCase(entry.modName())) {
+        if (!cat.isBlank() && !isRedundant(cat, skipLower, stripAmpersandParts) && !cat.equalsIgnoreCase(entry.modName())) {
             out.add(cat);
         }
 
         String sub = entry.subcategory() != null ? entry.subcategory().trim() : "";
         if (!sub.isBlank()) {
-            // Split nested subcategories like "A / B" or "A › B"
-            String[] parts = sub.split("\\s*[/\u203A>]\\s*");
+            // Split nested subcategories like "A / B" or "A › B" without breaking names like "Bazaar/AH"
+            String[] parts = sub.split("(?:\\s+[/\u203A>]\\s+|\\s*[\u203A>]\\s*)");
             for (String p : parts) {
                 String trimmed = p.trim();
                 if (trimmed.isBlank()) continue;
-                if (isRedundant(trimmed, skipLower)) continue;
+                // Only strip & subparts when viewing By Type; in single-mod scoped views preserve distinct subsections like "Chat" under "Chat & Party"
+                if (stripAmpersandParts && isRedundant(trimmed, skipLower, true)) continue;
+                if (!stripAmpersandParts && !skipLower.isEmpty() && trimmed.equalsIgnoreCase(skipLower)) continue;
                 if (!out.isEmpty() && out.getLast().equalsIgnoreCase(trimmed)) continue;
                 out.add(trimmed);
             }
@@ -168,16 +194,23 @@ public final class SettingTreeBuilder {
 
         // Ensure at least one section header exists
         if (out.isEmpty()) {
-            out.add(cat.isBlank() ? "General" : cat);
+            out.add((!cat.isBlank() && !isRedundant(cat, skipLower, stripAmpersandParts)) ? cat : "General");
         }
         return out;
     }
 
-    private static boolean isRedundant(String segment, String skipLower) {
+    private static boolean isRedundant(String segment, String skipLower, boolean stripAmpersandParts) {
         if (skipLower.isEmpty()) return false;
         String lower = segment.toLowerCase(Locale.ROOT);
-        return lower.equals(skipLower)
-            || (skipLower.contains("&") && skipLower.contains(lower) && lower.length() >= 4);
+        if (lower.equals(skipLower)) return true;
+        if (stripAmpersandParts && skipLower.contains("&")) {
+            for (String part : skipLower.split("&")) {
+                if (lower.equals(part.trim())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static int computeTotals(SectionNode node) {

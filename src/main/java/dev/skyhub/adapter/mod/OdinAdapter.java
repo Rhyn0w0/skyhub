@@ -56,7 +56,7 @@ public final class OdinAdapter implements ModAdapter {
                     String modName = String.valueOf(Reflect.invoke(module, "getName"));
                     String modDesc = String.valueOf(Reflect.invoke(module, "getDescription"));
                     Object catObj = Reflect.invoke(module, "getCategory");
-                    String catName = catObj != null ? SettingEntry.formatIdentifier(catObj.toString()) : "Modules";
+                    String catName = extractCategoryName(catObj);
                     boolean alwaysActive = Boolean.TRUE.equals(Reflect.invoke(module, "getAlwaysActive"));
 
                     if (!alwaysActive) {
@@ -310,6 +310,15 @@ public final class OdinAdapter implements ModAdapter {
             .saveHook(saveHook)
             .build());
         return true;
+    }
+
+    private static String extractCategoryName(Object catObj) {
+        if (catObj == null) return "Modules";
+        Object nameObj = Reflect.invoke(catObj, "getName");
+        if (nameObj instanceof String s && !s.isBlank()) {
+            return SettingEntry.formatIdentifier(Reflect.stripFormatting(s));
+        }
+        return SettingEntry.formatIdentifier(catObj.toString());
     }
 
     private int toInt(Object obj, int fallback) {

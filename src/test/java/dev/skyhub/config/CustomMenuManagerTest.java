@@ -153,4 +153,77 @@ class CustomMenuManagerTest {
             .findFirst().orElseThrow();
         assertEquals(2, emanNode.entries().size());
     }
+
+    @Test
+    void defaultByTypeLayoutPreventsModNameAndSubstringFlooding() {
+        CustomMenuLayout layout = CustomMenuManager.defaultByTypeLayout();
+
+        List<SettingEntry> all = List.of(
+            // Skyblocker Inventory item must go to Tooltips, NOT Storage ("lock" in "Skyblocker")
+            setting("sb:inv:pet", "skyblocker", "Skyblocker", "Inventory", "Tooltips", "Pet Level Display"),
+            // Skyblocker Chat mention must go to Mentions, NOT Chat Filters ("block" in "Skyblocker")
+            setting("sb:chat:mention", "skyblocker", "Skyblocker", "Chat", "", "Guild Mention Sound"),
+            // Blaze Slayer must land in Slayers -> Blaze, NOT Dungeons
+            setting("sh:slayer:blaze", "skyhanni", "SkyHanni", "Slayer", "Blaze", "Blaze Pillar Warning"),
+            // Farming Trapper must land in Trapper & Barn, NOT Pests ("trap" in "trapper")
+            setting("sh:farm:trap", "skyhanni", "SkyHanni", "Farming", "Trapper", "Trevor Location"),
+            // Farming Crop Rate must NOT land in Pests ("rat" in "rate")
+            setting("sh:farm:rate", "skyhanni", "SkyHanni", "Garden", "Crops", "Crop Rate Display"),
+            // Warps must land in General -> Warps & Quick Navigation
+            setting("sb:nav:warp", "skyblocker", "Skyblocker", "Quick Navigation", "", "Hub Warp")
+        );
+
+        var evaluated = CustomMenuManager.evaluate(layout, all);
+
+        var inv = evaluated.stream().filter(s -> s.id().equals("inventory")).findFirst().orElseThrow();
+        assertTrue(inv.roots().stream().anyMatch(n -> n.title().equals("Item Tooltips, Pets & Museum") && n.totalSettings() == 1));
+        assertTrue(inv.roots().stream().noneMatch(n -> n.title().equals("Storage, Backpacks & Wardrobe")));
+
+        var chat = evaluated.stream().filter(s -> s.id().equals("chat")).findFirst().orElseThrow();
+        assertTrue(chat.roots().stream().anyMatch(n -> n.title().equals("Mentions, Guild & Co-op") && n.totalSettings() == 1));
+        assertTrue(chat.roots().stream().noneMatch(n -> n.title().equals("Chat Filters & Compacting")));
+
+        var dungeons = evaluated.stream().filter(s -> s.id().equals("dungeons")).findFirst().orElseThrow();
+        assertTrue(dungeons.entries().isEmpty());
+
+        var slayers = evaluated.stream().filter(s -> s.id().equals("slayers")).findFirst().orElseThrow();
+        assertTrue(slayers.roots().stream().anyMatch(n -> n.title().equals("Blaze (Inferno Demonlord)") && n.totalSettings() == 1));
+
+        var farming = evaluated.stream().filter(s -> s.id().equals("farming")).findFirst().orElseThrow();
+        assertTrue(farming.roots().stream().anyMatch(n -> n.title().equals("Trapper & Barn") && n.totalSettings() == 1));
+        assertTrue(farming.roots().stream().anyMatch(n -> n.title().equals("Crops, Fortune & Contests") && n.totalSettings() == 1));
+        assertTrue(farming.roots().stream().noneMatch(n -> n.title().equals("Pests & Vacuum")));
+
+        var general = evaluated.stream().filter(s -> s.id().equals("general")).findFirst().orElseThrow();
+        assertTrue(general.roots().stream().anyMatch(n -> n.title().equals("Warps & Quick Navigation") && n.totalSettings() == 1));
+    }
+
+    @Test
+    void routesShorthandsSboRiftAndFormerOtherBucketItemsCorrectly() {
+        CustomMenuLayout layout = CustomMenuManager.defaultByTypeLayout();
+
+        List<SettingEntry> all = List.of(
+            setting("odin:dng:f7", "odin", "Odin", "Dungeons", "F7", "Storm Crush"),
+            setting("sh:dng:pf", "skyhanni", "SkyHanni", "Dungeons", "", "Better Party Finder"),
+            setting("sbo:rift:enigma", "sbo", "SBO", "Rift", "", "Enigma Souls"),
+            setting("sh:mine:flow", "skyhanni", "SkyHanni", "Mining", "", "Flowstate Tracker"),
+            setting("feesh:fish:reset", "feesh", "Feesh", "Fishing", "", "Autoreset [Session] on closing game")
+        );
+
+        var evaluated = CustomMenuManager.evaluate(layout, all);
+
+        var dungeons = evaluated.stream().filter(s -> s.id().equals("dungeons")).findFirst().orElseThrow();
+        assertTrue(dungeons.roots().stream().anyMatch(n -> n.title().equals("Bosses & Floor 7 / M7") && n.totalSettings() == 1));
+        assertTrue(dungeons.roots().stream().anyMatch(n -> n.title().equals("Spirit Leap, Croesus & Party") && n.totalSettings() == 1));
+
+        var combat = evaluated.stream().filter(s -> s.id().equals("combat")).findFirst().orElseThrow();
+        assertTrue(combat.roots().stream().anyMatch(n -> n.title().equals("The Rift") && n.totalSettings() == 1));
+        assertTrue(combat.roots().stream().noneMatch(n -> n.title().equals("Diana & Mythological")));
+
+        var mining = evaluated.stream().filter(s -> s.id().equals("mining")).findFirst().orElseThrow();
+        assertTrue(mining.roots().stream().anyMatch(n -> n.title().equals("Drills, Gemstones & Ping") && n.totalSettings() == 1));
+
+        var fishing = evaluated.stream().filter(s -> s.id().equals("fishing")).findFirst().orElseThrow();
+        assertTrue(fishing.roots().stream().anyMatch(n -> n.title().equals("Trackers & Counters") && n.totalSettings() == 1));
+    }
 }

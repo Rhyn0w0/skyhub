@@ -106,14 +106,21 @@ public final class FuzzySearchIndex {
             total += 700;
         }
 
-        // Every token must match at least one searchable field (AND semantics)
+        // Every token must match at least one searchable field (AND semantics).
+        // For multi-token queries, restrict loose subsequence fuzzy matching to long tokens on title only
+        // so queries like "auction prices api" don't pull in dozens of unrelated partial-subsequence hits.
+        boolean multiToken = tokens.length >= 2;
         for (String token : tokens) {
             int bestTokenScore = 0;
+            int nameFuzzy = (!multiToken || token.length() >= 4) ? 90 : 0;
+            int catFuzzy = !multiToken ? 45 : 0;
+            int subFuzzy = !multiToken ? 40 : 0;
+            int tagFuzzy = !multiToken ? 50 : 0;
 
-            bestTokenScore = Math.max(bestTokenScore, matchField(name, token, 500, 320, 180, 90));
-            bestTokenScore = Math.max(bestTokenScore, matchField(category, token, 240, 170, 100, 45));
+            bestTokenScore = Math.max(bestTokenScore, matchField(name, token, 500, 320, 180, nameFuzzy));
+            bestTokenScore = Math.max(bestTokenScore, matchField(category, token, 240, 170, 100, catFuzzy));
             if (!subcat.isEmpty()) {
-                bestTokenScore = Math.max(bestTokenScore, matchField(subcat, token, 220, 150, 90, 40));
+                bestTokenScore = Math.max(bestTokenScore, matchField(subcat, token, 220, 150, 90, subFuzzy));
             }
             bestTokenScore = Math.max(bestTokenScore, matchField(modName, token, 260, 180, 110, 0));
             bestTokenScore = Math.max(bestTokenScore, matchField(modId, token, 250, 170, 100, 0));
@@ -122,7 +129,7 @@ public final class FuzzySearchIndex {
             }
             for (String tag : entry.searchTags()) {
                 String t = tag.toLowerCase(Locale.ROOT);
-                bestTokenScore = Math.max(bestTokenScore, matchField(t, token, 300, 200, 120, 50));
+                bestTokenScore = Math.max(bestTokenScore, matchField(t, token, 300, 200, 120, tagFuzzy));
             }
             if (!desc.isEmpty()) {
                 bestTokenScore = Math.max(bestTokenScore, matchField(desc, token, 110, 80, 60, 0));
