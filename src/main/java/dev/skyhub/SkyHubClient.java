@@ -29,7 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * SkyHub client entrypoint for SkyBlock Enhanced 5.4.9 (Minecraft 26.2 / Fabric).
+ * SkyHub client entrypoint for SkyBlock Enhanced 5.4.9–5.4.13+ (Minecraft 26.2 / Fabric).
  */
 public final class SkyHubClient implements ClientModInitializer {
     public static final String MOD_ID = "skyhub";

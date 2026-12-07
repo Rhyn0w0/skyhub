@@ -15,7 +15,7 @@ import java.util.IdentityHashMap;
 import java.util.Set;
 
 /**
- * Tier-2 Mod-Specific Adapter for SkyHanni (v9.5.0–9.6.0+ on MC 26.2).
+ * Tier-2 Mod-Specific Adapter for SkyHanni (v9.5.0–9.8.0+ on MC 26.2).
  * Delegates config indexing to the Tier-1 MoulConfigAdapter and extracts
  * SkyHanni Position HUD elements directly from SkyHanniMod.feature.
  */
