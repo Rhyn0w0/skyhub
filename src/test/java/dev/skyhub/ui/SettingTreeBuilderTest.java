@@ -103,4 +103,44 @@ class SettingTreeBuilderTest {
         List<String> titles = roots.stream().map(SettingTreeBuilder.SectionNode::title).toList();
         assertEquals(List.of("Chat", "Party"), titles);
     }
+
+    @Test
+    void qualifiesAmbiguousAndDuplicateNamesInFlatCrossModSectionsOnly() {
+        // Flat By-Type section (e.g. "Other" or "Device Solvers") mixing entries from different subcategories
+        SettingTreeBuilder.SectionNode flat = new SettingTreeBuilder.SectionNode("c_other", "Other", 0, 0xFFA855F7, null);
+        flat.entries().add(setting("skyhanni", "SkyHanni", "Dungeon", "Trinity Helper", "Enabled"));
+        flat.entries().add(setting("skyhanni", "SkyHanni", "Dungeon", "Clicked Blocks", "Lever Color"));
+        flat.entries().add(setting("odin", "Odin", "Boss", "Simon Says", "Block Wrong Clicks"));
+        flat.entries().add(setting("odin", "Odin", "Boss", "Arrow Align", "Block Wrong Clicks"));
+        flat.entries().add(setting("odin", "Odin", "Boss", "Arrow Align", "Arrow Align (Module)"));
+        flat.entries().add(setting("skyblocker", "Skyblocker", "Dungeons", "Floor 7", "Enable Quiver Warning"));
+        flat.setTotalSettings(flat.entries().size());
+
+        var rows = SettingTreeBuilder.flatten(List.of(flat), Set.of(), true);
+        List<String> displayTitles = rows.stream()
+            .filter(r -> r instanceof SettingTreeBuilder.SettingItemRow)
+            .map(r -> ((SettingTreeBuilder.SettingItemRow) r).displayTitle())
+            .toList();
+
+        assertEquals(List.of(
+            "Trinity Helper \u2014 Enabled",
+            "Clicked Blocks \u2014 Lever Color",
+            "Simon Says \u2014 Block Wrong Clicks",
+            "Arrow Align \u2014 Block Wrong Clicks",
+            "Arrow Align (Module)",
+            "Enable Quiver Warning"
+        ), displayTitles);
+
+        // When already nested under its own parent section header ("Trinity Helper"), keep concise "Enabled"
+        SettingTreeBuilder.SectionNode nested = new SettingTreeBuilder.SectionNode("trinity", "Trinity Helper", 0, 0xFFA855F7, null);
+        nested.entries().add(setting("skyhanni", "SkyHanni", "Dungeon", "Trinity Helper", "Enabled"));
+        nested.setTotalSettings(1);
+
+        var nestedRows = SettingTreeBuilder.flatten(List.of(nested), Set.of(), true);
+        String nestedTitle = nestedRows.stream()
+            .filter(r -> r instanceof SettingTreeBuilder.SettingItemRow)
+            .map(r -> ((SettingTreeBuilder.SettingItemRow) r).displayTitle())
+            .findFirst().orElseThrow();
+        assertEquals("Enabled", nestedTitle);
+    }
 }

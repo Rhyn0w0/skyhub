@@ -396,7 +396,7 @@ public final class CustomMenuManager {
     }
 
     private static final Comparator<SettingEntry> IDENTICAL_FEATURE_ORDER = Comparator
-        .comparing((SettingEntry e) -> e.name().toLowerCase(Locale.ROOT))
+        .comparing((SettingEntry e) -> e.contextualNameIfAmbiguous().toLowerCase(Locale.ROOT))
         .thenComparingInt(e -> ModCatalog.sortPriority(e.modId()))
         .thenComparing(e -> e.modName().toLowerCase(Locale.ROOT));
 

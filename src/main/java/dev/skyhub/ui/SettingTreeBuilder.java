@@ -65,10 +65,15 @@ public final class SettingTreeBuilder {
 
     public record SettingItemRow(
         SettingEntry entry,
+        String displayTitle,
         int depth,
         boolean firstInGroup,
         boolean lastInGroup
     ) implements VisibleRow {
+        public SettingItemRow(SettingEntry entry, int depth, boolean firstInGroup, boolean lastInGroup) {
+            this(entry, entry.name(), depth, firstInGroup, lastInGroup);
+        }
+
         @Override
         public int height() {
             return 38;
@@ -253,13 +258,39 @@ public final class SettingTreeBuilder {
         // Direct settings in this section appear first as a grouped iPad-style inset card
         List<SettingEntry> entries = node.entries();
         int count = entries.size();
+        Map<String, Integer> siblingNameCounts = new LinkedHashMap<>(count);
+        for (SettingEntry e : entries) {
+            siblingNameCounts.merge(e.name().trim().toLowerCase(Locale.ROOT), 1, Integer::sum);
+        }
+        String parentTitle = node.title() != null ? node.title().trim() : "";
+
         for (int i = 0; i < count; i++) {
-            out.add(new SettingItemRow(entries.get(i), node.depth() + 1, i == 0, i == count - 1));
+            SettingEntry e = entries.get(i);
+            String title = resolveRowDisplayTitle(e, parentTitle, siblingNameCounts);
+            out.add(new SettingItemRow(e, title, node.depth() + 1, i == 0, i == count - 1));
         }
 
         // Recursive child sections underneath
         for (SectionNode child : node.children().values()) {
             flattenNode(child, expandedKeys, forceExpandAll, out);
         }
+    }
+
+    private static String resolveRowDisplayTitle(
+        SettingEntry entry,
+        String parentSectionTitle,
+        Map<String, Integer> siblingNameCounts
+    ) {
+        String leafCtx = entry.leafContext();
+        // If this row is already sitting directly under a section header named after its leaf context,
+        // keep the concise leaf name (e.g. "Enabled" under "▸ Trinity Helper").
+        if (!leafCtx.isEmpty() && leafCtx.equalsIgnoreCase(parentSectionTitle)) {
+            return entry.name();
+        }
+        boolean duplicateInSection = siblingNameCounts.getOrDefault(entry.name().trim().toLowerCase(Locale.ROOT), 0) > 1;
+        if (duplicateInSection || SettingEntry.isAmbiguousName(entry.name())) {
+            return entry.contextualName();
+        }
+        return entry.name();
     }
 }

@@ -1028,15 +1028,16 @@ public final class SkyHubScreen extends Screen {
         int leftTextMaxW = Math.max(80, w - (titleX - x) - controlAreaW - 12);
 
         // Title line
-        String title = SkyHubTheme.truncate(font, entry.name(), leftTextMaxW);
+        String title = SkyHubTheme.truncate(font, item.displayTitle(), leftTextMaxW);
         g.text(font, title, titleX, titleY, SkyHubTheme.TEXT_PRIMARY, false);
 
-        // Description line (if present)
+        // Description line (if present; flatten newlines so they don't render as missing-glyph boxes)
         if (!entry.description().isBlank()) {
             int descMaxW = Math.max(80, w - (curX - x) - controlAreaW - 12);
+            String singleLineDesc = entry.description().replaceAll("\\s*[\\r\\n]+\\s*", " ");
             g.text(
                 font,
-                SkyHubTheme.truncate(font, entry.description(), descMaxW),
+                SkyHubTheme.truncate(font, singleLineDesc, descMaxW),
                 curX,
                 y + 20,
                 SkyHubTheme.TEXT_MUTED,

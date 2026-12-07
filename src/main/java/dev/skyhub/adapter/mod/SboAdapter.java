@@ -104,10 +104,9 @@ public final class SboAdapter implements ModAdapter {
         Runnable saveHook
     ) {
         String simple = entry.getClass().getSimpleName();
-        String id = String.valueOf(Reflect.invoke(entry, "getId"));
-        String name = Reflect.stripFormatting(String.valueOf(Reflect.invoke(entry, "getName")));
-        Object descObj = Reflect.invoke(entry, "getDescription");
-        String desc = descObj instanceof String s ? Reflect.stripFormatting(s) : "";
+        String id = Reflect.extractText(Reflect.invoke(entry, "getId"));
+        String name = Reflect.extractText(Reflect.invoke(entry, "getName"));
+        String desc = Reflect.extractText(Reflect.invoke(entry, "getDescription"));
         if (name.isBlank()) name = SettingEntry.formatIdentifier(id);
 
         // Read optional Sub header cleanly via field to avoid Kotlin internal name mangling across versions

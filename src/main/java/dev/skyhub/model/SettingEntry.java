@@ -60,11 +60,103 @@ public final class SettingEntry {
     public List<String> enumLabels() { return enumLabels; }
     public List<Object> enumValues() { return enumValues; }
 
+    private static final java.util.Set<String> GENERIC_CONTEXT_NAMES = java.util.Set.of(
+        "general", "main", "misc", "miscellaneous", "other", "settings", "options",
+        "default", "features", "config", "all", "modules", "helpers"
+    );
+
+    private static final java.util.Set<String> AMBIGUOUS_LEAF_NAMES = java.util.Set.of(
+        "enabled", "enable", "disabled", "disable", "toggle", "active", "enabled/disabled",
+        "color", "colour", "scale", "size", "mode", "style", "type", "sound", "play sound",
+        "volume", "pitch", "delay", "duration", "cooldown", "interval", "timer", "highlight",
+        "outline", "text", "title", "format", "message", "alert", "notification", "display",
+        "show", "hide", "reset", "position", "offset", "opacity", "alpha", "width", "height",
+        "radius", "range", "threshold", "limit", "count", "warning", "custom", "keybind",
+        "hotkey", "waypoint", "waypoints", "tracer", "box", "glow", "announce", "auto",
+        "chat message", "send message", "show overlay", "hide overlay", "apply custom style"
+    );
+
     public String breadcrumb() {
         if (subcategory.isBlank() || subcategory.equalsIgnoreCase(category)) {
             return category;
         }
         return category + " \u203A " + subcategory;
+    }
+
+    /**
+     * Returns the most specific non-generic parent label (from subcategory chain, falling back
+     * to category) suitable for qualifying ambiguous leaf setting names in flat cross-mod views.
+     */
+    public String leafContext() {
+        if (subcategory != null && !subcategory.isBlank()) {
+            String[] parts = subcategory.split("(?:\\s+[/\u203A>]\\s+|\\s*[\u203A>]\\s*)");
+            for (int i = parts.length - 1; i >= 0; i--) {
+                String p = parts[i].trim();
+                if (!p.isBlank() && !GENERIC_CONTEXT_NAMES.contains(p.toLowerCase(Locale.ROOT))) {
+                    return p;
+                }
+            }
+        }
+        if (category != null && !category.isBlank()) {
+            String c = category.trim();
+            if (!GENERIC_CONTEXT_NAMES.contains(c.toLowerCase(Locale.ROOT))) {
+                return c;
+            }
+        }
+        return "";
+    }
+
+    /**
+     * Returns true when a setting's own name is too generic to stand alone outside its native
+     * parent accordion/module (e.g. "Enabled", "Color", "Scale", "Lever Color", "Apply custom style").
+     */
+    public static boolean isAmbiguousName(String rawName) {
+        if (rawName == null || rawName.isBlank()) return true;
+        String lower = rawName.trim().toLowerCase(Locale.ROOT);
+        if (AMBIGUOUS_LEAF_NAMES.contains(lower)) {
+            return true;
+        }
+        if (lower.startsWith("only in ") || lower.startsWith("only when ")
+            || lower.startsWith("only during ") || lower.startsWith("show in ")
+            || lower.startsWith("hide in ") || lower.startsWith("autoreset ")) {
+            return true;
+        }
+        // Short 2-word modifiers like "Text Color", "Box Color", "Lever Color", "Alert Sound"
+        int firstSpace = lower.indexOf(' ');
+        if (firstSpace > 0 && lower.indexOf(' ', firstSpace + 1) < 0) {
+            String second = lower.substring(firstSpace + 1);
+            if (second.equals("color") || second.equals("colour") || second.equals("sound")
+                || second.equals("scale") || second.equals("delay") || second.equals("mode")
+                || second.equals("style") || second.equals("opacity") || second.equals("size")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns this setting's name qualified with its parent feature/module context
+     * (e.g. "Trinity Helper — Enabled", "Simon Says — Block Wrong Clicks") unless the name
+     * already contains that context.
+     */
+    public String contextualName() {
+        String ctx = leafContext();
+        if (ctx.isEmpty()) {
+            return name;
+        }
+        String normName = FeatureCategory.normalizeForMatch(name);
+        String normCtx = FeatureCategory.normalizeForMatch(ctx);
+        if (normCtx.length() > 2 && normName.contains(normCtx)) {
+            return name;
+        }
+        return ctx + " \u2014 " + name;
+    }
+
+    /**
+     * Returns {@link #contextualName()} if this setting has an ambiguous leaf name, else {@link #name()}.
+     */
+    public String contextualNameIfAmbiguous() {
+        return isAmbiguousName(name) ? contextualName() : name;
     }
 
     public Object getValue() {

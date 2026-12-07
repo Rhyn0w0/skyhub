@@ -95,9 +95,9 @@ public final class StellaAdapter implements ModAdapter {
         Runnable saveHook
     ) {
         String simple = elem.getClass().getSimpleName();
-        String key = String.valueOf(Reflect.invoke(elem, "getConfigName"));
-        String name = Reflect.stripFormatting(String.valueOf(Reflect.invoke(elem, "getName")));
-        String desc = Reflect.stripFormatting(String.valueOf(Reflect.invoke(elem, "getDescription")));
+        String key = Reflect.extractText(Reflect.invoke(elem, "getConfigName"));
+        String name = Reflect.extractText(Reflect.invoke(elem, "getName"));
+        String desc = Reflect.extractText(Reflect.invoke(elem, "getDescription"));
         if (name.isBlank()) name = SettingEntry.formatIdentifier(key);
 
         return switch (simple) {

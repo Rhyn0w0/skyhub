@@ -53,8 +53,9 @@ public final class OdinAdapter implements ModAdapter {
             if (modulesObj instanceof Map<?, ?> modules) {
                 for (Object module : modules.values()) {
                     if (module == null) continue;
-                    String modName = String.valueOf(Reflect.invoke(module, "getName"));
-                    String modDesc = String.valueOf(Reflect.invoke(module, "getDescription"));
+                    String modName = Reflect.extractText(Reflect.invoke(module, "getName"));
+                    if (modName.isBlank()) continue;
+                    String modDesc = Reflect.extractText(Reflect.invoke(module, "getDescription"));
                     Object catObj = Reflect.invoke(module, "getCategory");
                     String catName = extractCategoryName(catObj);
                     boolean alwaysActive = Boolean.TRUE.equals(Reflect.invoke(module, "getAlwaysActive"));

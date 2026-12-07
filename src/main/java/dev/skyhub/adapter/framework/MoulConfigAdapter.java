@@ -127,13 +127,21 @@ public final class MoulConfigAdapter {
         }
         String description = Reflect.extractText(Reflect.invoke(option, "getDescription"));
 
-        // Subcategory from parent category chain + accordion anchor if nested
-        String accordionName = "";
-        Object accId = Reflect.invoke(option, "getAccordionId");
-        if (accId instanceof Integer id && id >= 0 && accordionAnchors.containsKey(id)) {
+        // Subcategory from parent category chain + nested accordion anchor chain
+        List<String> accChain = new ArrayList<>();
+        Object cursorOpt = option;
+        for (int depth = 0; depth < 6; depth++) {
+            Object accId = Reflect.invoke(cursorOpt, "getAccordionId");
+            if (!(accId instanceof Integer id) || id < 0 || !accordionAnchors.containsKey(id)) break;
             Object anchorOpt = accordionAnchors.get(id);
-            accordionName = Reflect.extractText(Reflect.invoke(anchorOpt, "getName"));
+            if (anchorOpt == null || anchorOpt == cursorOpt) break;
+            String accTitle = Reflect.extractText(Reflect.invoke(anchorOpt, "getName"));
+            if (!accTitle.isBlank()) {
+                accChain.addFirst(accTitle);
+            }
+            cursorOpt = anchorOpt;
         }
+        String accordionName = String.join(" \u203A ", accChain);
         String subcategory;
         if (subcategoryPrefix.isBlank()) {
             subcategory = accordionName;
