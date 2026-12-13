@@ -42,7 +42,7 @@ public final class SboAdapter implements ModAdapter {
             if (root == null) return;
 
             ModEntry mod = ctx.getOrCreateMod(MOD_ID);
-            Runnable saveHook = () -> Reflect.invoke(root, "save");
+            Runnable saveHook = () -> saveConfig(root);
 
             int added = collectCategory(ctx, mod, root, "", "", saveHook, 0);
             if (added > 0) {
@@ -50,6 +50,20 @@ public final class SboAdapter implements ModAdapter {
             }
         } catch (Throwable t) {
             ctx.reportFailure(MOD_ID, name(), t);
+        }
+    }
+
+    /**
+     * Persists SBO's root config across versions:
+     * - SBO 0.8.1-beta.1–beta.4 exposed a 0-arg save()
+     * - SBO 0.8.1-beta.9+ changed save() to save(autosave: Boolean = true)
+     */
+    static void saveConfig(Object root) {
+        if (root == null) return;
+        if (Reflect.findMethod(root.getClass(), "save") != null) {
+            Reflect.invoke(root, "save");
+        } else {
+            Reflect.invoke(root, "save", true);
         }
     }
 

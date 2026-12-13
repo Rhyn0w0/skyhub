@@ -79,6 +79,22 @@ class SboAdapterTest {
         assertEquals(1, saves.get());
     }
 
+    @SuppressWarnings("unused")
+    static class LegacySaveConfig {
+        int calls;
+        public void save() { calls++; }
+    }
+
+    @SuppressWarnings("unused")
+    static class AutosaveParamConfig {
+        int calls;
+        Boolean lastAutosave;
+        public void save(boolean autosave) {
+            calls++;
+            lastAutosave = autosave;
+        }
+    }
+
     @Test
     void fallsBackToLegacySubGetName() {
         AdapterContext ctx = new AdapterContext();
@@ -90,5 +106,17 @@ class SboAdapterTest {
 
         assertTrue(adapter.collectEntry(ctx, mod, "General", "", entry, () -> {}));
         assertEquals("Legacy Sub", ctx.settings().getFirst().subcategory());
+    }
+
+    @Test
+    void saveConfigSupportsBothLegacyAndBeta9Signatures() {
+        LegacySaveConfig legacy = new LegacySaveConfig();
+        SboAdapter.saveConfig(legacy);
+        assertEquals(1, legacy.calls);
+
+        AutosaveParamConfig modern = new AutosaveParamConfig();
+        SboAdapter.saveConfig(modern);
+        assertEquals(1, modern.calls);
+        assertEquals(Boolean.TRUE, modern.lastAutosave);
     }
 }
