@@ -7,19 +7,22 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
 ## Features
 
 - **Unified Settings Hub & Global Fuzzy Search (`\`, `/skyhub`, or `/skyhub config`)**
-  - iPad Settings–style layout with **recursive collapsible sections** and grouped setting cards.
-  - Browse by **Feature Type** by default (`Mod Settings`, `Dungeons`, `Mining`, `Farming & Garden`, `Fishing`, `Slayers`, `Crimson Isle`, `The End`, `Foraging & Hunting`, `Combat & Bosses`, `Economy & Bazaar`, `Inventory & Items`, `Chat & Party`, `HUD & Visuals`) or switch to **By Mod** in `/skyhub settings`.
+  - iPad Settings–style layout with **recursive collapsible sections**, grouped setting cards, and a bundled **`Default`** layout organized by SkyBlock activity across all installed mods.
+  - Switch to any single mod's native categories anytime from the top-left **`SKYHUB ▾`** dropdown.
   - Global multi-token fuzzy search across all indexed mods (e.g. `odin term`, `sh farm`, `sb solver`, `pwdr`) that auto-expands matching sections.
   - Inline live controls (boolean toggles, numeric sliders + step buttons, enum cyclers, inline string editing, color swatches, reset-to-default).
+  - Right-click any module header or setting row to copy its canonical module path (`skyblocker.dungeons.devices`, etc.) for custom menus.
 - **Unified Drag-and-Drop HUD Canvas (`]` or `/skyhub hud`)**
   - Manage HUD positions and scales across **SkyHanni**, **Skyblocker**, **Odin**, **SkyOcean**, **CustomScoreboard**, and **Stella** on one shared canvas.
   - Filter widgets cleanly using composable **Mod**, **Type**, and **Visibility** (`All HUDs` / `Active` / `Disabled`) dropdowns.
   - Drag corner handles to resize smoothly, drag widgets with snap-to-edge / snap-to-center / snap-to-widget guides (hold `Shift` to bypass snapping), nudge with arrow keys (`Shift` + arrows for 5px), and right-click to toggle ON/OFF.
   - Hover the `?` toolbar button anytime for a quick controls reference.
 - **Skyblocker-Style Mod Settings (`/skyhub settings` or ModMenu)**
-  - Native vanilla Minecraft UI with full resource/texture pack support for configuring SkyHub's own preferences (`Menu Layout`, `SkyBlock / All Mods`, `HUD Snap`), opening the `config/skyhub/menus/` folder, and quick project links.
-- **Custom JSON Menu Layouts (`config/skyhub/menus/`)**
-  - Drop custom `.json` / `.jsonc` menu files (with comments & trailing commas supported) into `config/skyhub/menus/` to define your own recursive sections, match rules, and pins — hot-reloadable in-game via the Reload button or `/skyhub reload`.
+  - Native vanilla Minecraft UI with full resource/texture pack support for configuring SkyHub's own preferences (`Menu: Default` or custom files from `config/skyhub/menus/`, `SkyBlock / All Mods`, `HUD Snap`), opening the `config/skyhub/menus/` folder, and quick project links.
+- **Custom JSONC Menu Layouts (`config/skyhub/menus/`) & [Live Web Editor](https://rhyn0w0.github.io/skyhub/)**
+  - Drop custom `.json` / `.jsonc` menu files (with `//` comments & trailing commas supported) into `config/skyhub/menus/` and select them in `/skyhub settings` — hot-reloadable in-game via the Reload button or `/skyhub reload`.
+  - Try the **[Interactive Menu Preview & Config Editor](https://rhyn0w0.github.io/skyhub/)** in your browser (also supports loading your own `/skyhub dump` `menu-tree.json`) to edit, validate, and download a ready-to-drop `.jsonc` menu file.
+  - Modules placed in `"Hidden"` are excluded from the main menu and default search; any unplaced modules, stale paths for installed mods, or failed/fallback adapters automatically appear in a **`Warnings`** tab.
 - **No Duplicate Storage**
   - Every edit writes directly to the owning mod's live config object and invokes its native save hook so native menus and config pack backups (like PackCore) stay in sync.
 - **Drop-In Crash-Proof Adapter Isolation**
@@ -37,6 +40,26 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
 | Tier 2 (Mod-Specific) | **SkyHanni / Skyblocker / Odin / Stella / SBO** | Live settings + native HUD position/scale registries |
 | Tier 3 (Fallback) | **ModMenu & Native Commands** | Most remaining mods |
 
+## Custom Menu Format (`config/skyhub/menus/*.jsonc`)
+
+```jsonc
+{
+  "name": "My Pack",
+  "Dungeons": [
+    "skyhanni.dungeon.spirit_leap",            // collapsible card with default name
+    {
+      "Device Solvers": [
+        "skyblocker.dungeons.devices.*",       // trailing .* unwraps settings inline
+        { "Odin Simon Says": "odin.boss.simon_says" }, // custom card label
+      ]
+    }
+  ],
+  "Hidden": [
+    "skyocean.gambling"                        // hidden from SkyHub menu & default search
+  ]
+}
+```
+
 ## Controls & Commands
 
 - `\` (Backslash) — Open SkyHub Settings Hub (rebindable under Controls → SkyHub)
@@ -45,4 +68,5 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
 - `/skyhub`, `/skyhub config`, or `/shhub` — Open Settings Hub
 - `/skyhub hud` — Open Unified HUD Canvas
 - `/skyhub settings` — Open SkyHub's own mod settings (also via ModMenu)
-- `/skyhub reload` — Re-index all live mod registries
+- `/skyhub reload` — Re-index all live mod registries & custom menus
+- `/skyhub dump` — Dump evaluated menu tree + starter `menu-starter.jsonc` to `config/skyhub/debug/`

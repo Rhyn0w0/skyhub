@@ -75,7 +75,7 @@ public final class ResourcefulConfigAdapter implements ModAdapter {
                     if (!(cidObj instanceof String configId)) continue;
                     Object config = Reflect.invoke(instance, "getConfig", configId);
                     if (config == null) continue;
-                    traverseConfig(ctx, mod, config, config, "", "", colorOptionKey, rangeOptionKey, 0);
+                    traverseConfig(ctx, mod, config, config, "", "", "", "", colorOptionKey, rangeOptionKey, 0);
                 }
 
                 int added = ctx.settings().size() - before;
@@ -111,6 +111,8 @@ public final class ResourcefulConfigAdapter implements ModAdapter {
         Object currentConfig,
         String categoryPath,
         String subcategoryPath,
+        String categoryKey,
+        String subcategoryKey,
         Object colorOptionKey,
         Object rangeOptionKey,
         int depth
@@ -120,7 +122,7 @@ public final class ResourcefulConfigAdapter implements ModAdapter {
         Object elementsObj = Reflect.invoke(currentConfig, "elements");
         if (elementsObj instanceof List<?> elements) {
             for (Object element : elements) {
-                processElement(ctx, mod, rootConfig, element, categoryPath, subcategoryPath, colorOptionKey, rangeOptionKey, depth);
+                processElement(ctx, mod, rootConfig, element, categoryPath, subcategoryPath, categoryKey, subcategoryKey, colorOptionKey, rangeOptionKey, depth);
             }
         }
 
@@ -134,8 +136,10 @@ public final class ResourcefulConfigAdapter implements ModAdapter {
                 String catTitle = extractConfigTitle(subConfig, catKey);
                 String nextCat = categoryPath.isEmpty() ? catTitle : categoryPath;
                 String nextSub = categoryPath.isEmpty() ? "" : (subcategoryPath.isEmpty() ? catTitle : subcategoryPath + " \u203A " + catTitle);
+                String nextCatKey = categoryKey.isEmpty() ? catKey : categoryKey;
+                String nextSubKey = categoryKey.isEmpty() ? "" : (subcategoryKey.isEmpty() ? catKey : subcategoryKey + " \u203A " + catKey);
 
-                traverseConfig(ctx, mod, rootConfig, subConfig, nextCat, nextSub, colorOptionKey, rangeOptionKey, depth + 1);
+                traverseConfig(ctx, mod, rootConfig, subConfig, nextCat, nextSub, nextCatKey, nextSubKey, colorOptionKey, rangeOptionKey, depth + 1);
             }
         }
     }
@@ -159,6 +163,8 @@ public final class ResourcefulConfigAdapter implements ModAdapter {
         Object element,
         String categoryPath,
         String subcategoryPath,
+        String categoryKey,
+        String subcategoryKey,
         Object colorOptionKey,
         Object rangeOptionKey,
         int depth
@@ -182,8 +188,10 @@ public final class ResourcefulConfigAdapter implements ModAdapter {
                 String subName = extractEntryTitle(entry, elementId);
                 String nextCat = categoryPath.isEmpty() ? subName : categoryPath;
                 String nextSub = categoryPath.isEmpty() ? "" : (subcategoryPath.isEmpty() ? subName : subcategoryPath + " \u203A " + subName);
+                String nextCatKey = categoryKey.isEmpty() ? elementId : categoryKey;
+                String nextSubKey = categoryKey.isEmpty() ? "" : (subcategoryKey.isEmpty() ? elementId : subcategoryKey + " \u203A " + elementId);
                 for (Object child : list) {
-                    processElement(ctx, mod, rootConfig, child, nextCat, nextSub, colorOptionKey, rangeOptionKey, depth + 1);
+                    processElement(ctx, mod, rootConfig, child, nextCat, nextSub, nextCatKey, nextSubKey, colorOptionKey, rangeOptionKey, depth + 1);
                 }
             }
             return;
@@ -247,7 +255,10 @@ public final class ResourcefulConfigAdapter implements ModAdapter {
 
         SettingAccess access = createAccess(entry, rootConfig, mappedType);
         String fullCat = categoryPath.isEmpty() ? "General" : categoryPath;
+        String fullCatKey = categoryKey.isEmpty() ? "general" : categoryKey;
         String uniqueId = mod.modId() + ":rc:" + fullCat + ":" + subcategoryPath + ":" + elementId;
+        String canonicalModPath = SettingEntry.computeModulePath(mod.modId(), mod.displayName(), fullCatKey, subcategoryKey);
+        String canonicalSetPath = SettingEntry.computeSettingPath(canonicalModPath, elementId);
 
         ctx.addSetting(SettingEntry.builder()
             .id(uniqueId)
@@ -256,6 +267,8 @@ public final class ResourcefulConfigAdapter implements ModAdapter {
             .modAccentColor(mod.accentColor())
             .category(fullCat)
             .subcategory(subcategoryPath)
+            .modulePath(canonicalModPath)
+            .settingPath(canonicalSetPath)
             .name(title)
             .description(comment)
             .searchTags(List.of(elementId, "resourcefulconfig"))

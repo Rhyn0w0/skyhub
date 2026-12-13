@@ -34,6 +34,7 @@ import java.util.Set;
 public final class MenuTreeDumper {
     public static final String TEXT_FILE = "menu-tree.txt";
     public static final String JSON_FILE = "menu-tree.json";
+    public static final String STARTER_MENU_FILE = "menu-starter.jsonc";
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
@@ -72,10 +73,10 @@ public final class MenuTreeDumper {
             : null;
         CustomMenuLayout layout = activeCustom != null
             ? activeCustom.layout()
-            : CustomMenuManager.defaultByTypeLayout();
+            : CustomMenuManager.defaultLayout();
         String layoutName = activeCustom != null
             ? activeCustom.displayName() + " (" + activeCustom.fileName() + ")"
-            : "Default By Feature (built-in)";
+            : "Default (bundled)";
 
         List<ModEntry> scopedMods = new ArrayList<>();
         for (ModEntry m : reg.mods()) {
@@ -105,7 +106,8 @@ public final class MenuTreeDumper {
     ) throws IOException {
         Files.createDirectories(outputDir);
 
-        List<CustomMenuManager.EvaluatedSection> evaluated = CustomMenuManager.evaluate(layout, settings);
+        CustomMenuManager.EvaluationResult eval = CustomMenuManager.evaluateFull(layout, settings, mods);
+        List<CustomMenuManager.EvaluatedSection> evaluated = eval.sections();
 
         // Compute diagnostics across all By-Type sections
         int totalOther = 0;
@@ -147,8 +149,10 @@ public final class MenuTreeDumper {
 
         Path textPath = outputDir.resolve(TEXT_FILE);
         Path jsonPath = outputDir.resolve(JSON_FILE);
+        Path starterPath = outputDir.resolve(STARTER_MENU_FILE);
         Files.writeString(textPath, text, StandardCharsets.UTF_8);
         Files.writeString(jsonPath, GSON.toJson(jsonRoot) + "\n", StandardCharsets.UTF_8);
+        Files.writeString(starterPath, CustomMenuManager.buildStarterExplicitMenuJson("Custom Pack Menu", settings), StandardCharsets.UTF_8);
 
         SkyHubClient.LOGGER.info(
             "[SkyHub] Dumped config menu tree ({} settings, {} mods, {} Other, {} duplicate groups) to {}",
@@ -187,12 +191,16 @@ public final class MenuTreeDumper {
         List<SettingTreeBuilder.VisibleRow> rows = SettingTreeBuilder.flatten(List.of(node), Set.of(), true);
         // Only inspect direct SettingItemRows of this node (depth == node.depth() + 1)
         Map<String, List<SettingEntry>> byDisplayTitle = new LinkedHashMap<>();
-        int directDepth = node.depth() + 1;
+        int directDepth = node.hideHeader() ? node.depth() : node.depth() + 1;
         for (SettingTreeBuilder.VisibleRow row : rows) {
             if (row instanceof SettingTreeBuilder.SettingItemRow item && item.depth() == directDepth) {
                 String dt = item.displayTitle();
                 byDisplayTitle.computeIfAbsent(dt.toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(item.entry());
-                if (SettingEntry.isAmbiguousName(dt) && !dt.contains(" \u2014 ")) {
+                String leafCtx = item.entry().leafContext();
+                boolean qualifiedByParentHeader = !node.hideHeader()
+                    && !leafCtx.isEmpty()
+                    && leafCtx.equalsIgnoreCase(node.title());
+                if (!qualifiedByParentHeader && SettingEntry.isAmbiguousName(dt) && !dt.contains(" \u2014 ")) {
                     ambiguousFindings.add(path + " :: [" + item.entry().modId() + "] \"" + dt
                         + "\" (native: " + item.entry().breadcrumb() + ")");
                 }
@@ -264,13 +272,29 @@ public final class MenuTreeDumper {
                 String indent = "  ".repeat(row.depth() + 1);
                 if (row instanceof SettingTreeBuilder.SectionHeaderRow hdr) {
                     sb.append(indent).append("▸ ").append(hdr.node().title())
-                      .append(" (").append(hdr.node().totalSettings()).append(")\n");
+                      .append(" (").append(hdr.node().totalSettings()).append(")");
+                    if (hdr.node().modulePath() != null && !hdr.node().modulePath().isBlank()) {
+                        sb.append("  [").append(hdr.node().modulePath()).append("]");
+                    }
+                    sb.append('\n');
+                } else if (row instanceof SettingTreeBuilder.NoticeItemRow nr) {
+                    SettingTreeBuilder.NoticeEntry n = nr.notice();
+                    sb.append(indent).append("! ");
+                    if (n.badge() != null && !n.badge().isBlank()) {
+                        sb.append("[").append(n.badge()).append("] ");
+                    }
+                    sb.append(n.title());
+                    if (n.detail() != null && !n.detail().isBlank()) {
+                        sb.append(" — ").append(n.detail());
+                    }
+                    sb.append('\n');
                 } else if (row instanceof SettingTreeBuilder.SettingItemRow item) {
                     SettingEntry e = item.entry();
                     String badge = ModCatalog.shortLabel(e.modId(), e.modName());
                     sb.append(indent).append("• [").append(badge).append("] ")
                       .append(item.displayTitle())
-                      .append("  {native: ").append(e.breadcrumb());
+                      .append("  {path: ").append(e.modulePath())
+                      .append(" | native: ").append(e.breadcrumb());
                     if (!item.displayTitle().equals(e.name())) {
                         sb.append(" | raw: ").append(e.name());
                     }
@@ -375,10 +399,30 @@ public final class MenuTreeDumper {
     private static Map<String, Object> nodeToJson(SettingTreeBuilder.SectionNode node) {
         Map<String, Object> obj = new LinkedHashMap<>();
         obj.put("title", node.title());
+        if (node.modulePath() != null && !node.modulePath().isBlank()) {
+            obj.put("modulePath", node.modulePath());
+        }
+        if (node.hideHeader()) {
+            obj.put("inline", true);
+        }
         obj.put("totalSettings", node.totalSettings());
 
+        if (!node.notices().isEmpty()) {
+            List<Map<String, Object>> notices = new ArrayList<>();
+            for (SettingTreeBuilder.NoticeEntry n : node.notices()) {
+                Map<String, Object> no = new LinkedHashMap<>();
+                no.put("title", n.title());
+                if (n.badge() != null && !n.badge().isBlank()) no.put("badge", n.badge());
+                if (n.detail() != null && !n.detail().isBlank()) no.put("detail", n.detail());
+                if (n.copyValue() != null && !n.copyValue().isBlank()) no.put("copyValue", n.copyValue());
+                if (n.targetModId() != null && !n.targetModId().isBlank()) no.put("targetModId", n.targetModId());
+                notices.add(no);
+            }
+            obj.put("notices", notices);
+        }
+
         List<SettingTreeBuilder.VisibleRow> flat = SettingTreeBuilder.flatten(List.of(node), Set.of(), true);
-        int directDepth = node.depth() + 1;
+        int directDepth = node.hideHeader() ? node.depth() : node.depth() + 1;
         List<Map<String, Object>> entries = new ArrayList<>();
         for (SettingTreeBuilder.VisibleRow row : flat) {
             if (row instanceof SettingTreeBuilder.SettingItemRow item && item.depth() == directDepth) {
@@ -391,6 +435,8 @@ public final class MenuTreeDumper {
                 eo.put("subcategory", e.subcategory());
                 eo.put("type", e.type().name());
                 eo.put("classified", FeatureCategory.classify(e).name());
+                eo.put("modulePath", e.modulePath());
+                eo.put("settingPath", e.settingPath());
                 eo.put("id", e.id());
                 entries.add(eo);
             }

@@ -27,9 +27,14 @@ public final class DandelionConfigCollector {
     ) {
         if (configCategory == null) return 0;
 
-        String catName = Reflect.extractText(Reflect.invoke(configCategory, "name"));
+        Object rawCatName = Reflect.invoke(configCategory, "name");
+        String catName = Reflect.extractText(rawCatName);
+        String catKey = Reflect.extractTranslationKey(rawCatName);
         if (catName.isBlank()) {
             catName = SettingEntry.formatIdentifier(String.valueOf(Reflect.invoke(configCategory, "id")));
+        }
+        if (catKey == null || catKey.isBlank()) {
+            catKey = catName;
         }
 
         int added = 0;
@@ -37,7 +42,7 @@ public final class DandelionConfigCollector {
         // 1. Root group
         Object rootGroup = Reflect.invoke(configCategory, "rootGroup");
         if (rootGroup != null) {
-            added += collectGroup(ctx, mod, catName, "", rootGroup, saveHook);
+            added += collectGroup(ctx, mod, catName, "", catKey, "", rootGroup, saveHook);
         }
 
         // 2. Named option groups
@@ -45,8 +50,13 @@ public final class DandelionConfigCollector {
         if (groupsObj instanceof List<?> groups) {
             for (Object group : groups) {
                 if (group == null) continue;
-                String groupName = Reflect.extractText(Reflect.invoke(group, "name"));
-                added += collectGroup(ctx, mod, catName, groupName, group, saveHook);
+                Object rawGroupName = Reflect.invoke(group, "name");
+                String groupName = Reflect.extractText(rawGroupName);
+                String groupKey = Reflect.extractTranslationKey(rawGroupName);
+                if (groupKey == null || groupKey.isBlank()) {
+                    groupKey = groupName;
+                }
+                added += collectGroup(ctx, mod, catName, groupName, catKey, groupKey, group, saveHook);
             }
         }
 
@@ -58,6 +68,8 @@ public final class DandelionConfigCollector {
         ModEntry mod,
         String categoryName,
         String groupName,
+        String categoryKey,
+        String groupKey,
         Object group,
         Runnable saveHook
     ) {
@@ -68,7 +80,7 @@ public final class DandelionConfigCollector {
         for (Object option : options) {
             if (option == null) continue;
             try {
-                if (collectOption(ctx, mod, categoryName, groupName, option, saveHook)) {
+                if (collectOption(ctx, mod, categoryName, groupName, categoryKey, groupKey, option, saveHook)) {
                     added++;
                 }
             } catch (Throwable ignored) {
@@ -83,6 +95,8 @@ public final class DandelionConfigCollector {
         ModEntry mod,
         String categoryName,
         String groupName,
+        String categoryKey,
+        String groupKey,
         Object option,
         Runnable saveHook
     ) {
@@ -101,7 +115,9 @@ public final class DandelionConfigCollector {
         SettingType settingType = mapType(valueClass, ctrlName);
         if (settingType == null) return false;
 
-        String name = Reflect.extractText(Reflect.invoke(option, "name"));
+        Object rawOptName = Reflect.invoke(option, "name");
+        String name = Reflect.extractText(rawOptName);
+        String optKey = Reflect.extractTranslationKey(rawOptName);
         String optionId = String.valueOf(Reflect.invoke(option, "id"));
         if (name.isBlank()) {
             name = SettingEntry.formatIdentifier(optionId);
@@ -206,6 +222,8 @@ public final class DandelionConfigCollector {
         };
 
         String uniqueId = mod.modId() + ":dl:" + categoryName + ":" + groupName + ":" + optionId + ":" + name;
+        String canonicalModPath = SettingEntry.computeModulePath(mod.modId(), mod.displayName(), categoryKey, groupKey);
+        String canonicalSetPath = SettingEntry.computeSettingPath(canonicalModPath, (optKey != null && !optKey.isBlank()) ? optKey : name);
         ctx.addSetting(SettingEntry.builder()
             .id(uniqueId)
             .modId(mod.modId())
@@ -213,6 +231,8 @@ public final class DandelionConfigCollector {
             .modAccentColor(mod.accentColor())
             .category(categoryName)
             .subcategory(groupName)
+            .modulePath(canonicalModPath)
+            .settingPath(canonicalSetPath)
             .name(name)
             .description(desc.toString())
             .searchTags(tags)

@@ -24,6 +24,8 @@ public final class SettingEntry {
     private final double step;
     private final List<String> enumLabels;
     private final List<Object> enumValues;
+    private final String modulePath;
+    private final String settingPath;
 
     private SettingEntry(Builder b) {
         this.id = Objects.requireNonNull(b.id, "id");
@@ -42,6 +44,12 @@ public final class SettingEntry {
         this.step = b.step > 0 ? b.step : (b.type == SettingType.INT ? 1.0 : 0.1);
         this.enumLabels = b.enumLabels != null ? List.copyOf(b.enumLabels) : List.of();
         this.enumValues = b.enumValues != null ? List.copyOf(b.enumValues) : List.of();
+        this.modulePath = (b.modulePath != null && !b.modulePath.isBlank())
+            ? b.modulePath
+            : computeModulePath(this.modId, this.modName, this.category, this.subcategory);
+        this.settingPath = (b.settingPath != null && !b.settingPath.isBlank())
+            ? b.settingPath
+            : computeSettingPath(this.modulePath, this.name);
     }
 
     public String id() { return id; }
@@ -59,6 +67,105 @@ public final class SettingEntry {
     public double step() { return step; }
     public List<String> enumLabels() { return enumLabels; }
     public List<Object> enumValues() { return enumValues; }
+    /** Canonical dot-separated module path, e.g. {@code skyhanni.dungeons.device_solvers}. */
+    public String modulePath() { return modulePath; }
+    /** Canonical dot-separated leaf setting path, e.g. {@code skyhanni.dungeons.device_solvers.enabled}. */
+    public String settingPath() { return settingPath; }
+
+    public static String slugifySegment(String raw) {
+        if (raw == null || raw.isBlank()) return "";
+        String cleaned = raw.replaceAll("§.", "").trim();
+        // Split camelCase / PascalCase into snake_case (e.g. secretWaypoints -> secret_waypoints)
+        String spaced = cleaned
+            .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+            .replaceAll("([A-Z]+)([A-Z][a-z])", "$1_$2")
+            .toLowerCase(Locale.ROOT);
+        String slug = spaced.replaceAll("[^a-z0-9]+", "_");
+        int start = 0;
+        int end = slug.length();
+        while (start < end && slug.charAt(start) == '_') start++;
+        while (end > start && slug.charAt(end - 1) == '_') end--;
+        return slug.substring(start, end);
+    }
+
+    /**
+     * Builds a clean, language-independent canonical module path from mod ID plus
+     * category/subcategory keys or display titles (stripping redundant {@code <modId>.config.} prefixes).
+     */
+    public static String computeModulePath(String modId, String modName, String category, String subcategory) {
+        String modSeg = slugifySegment(modId);
+        if (modSeg.isEmpty()) modSeg = modId.toLowerCase(Locale.ROOT);
+        String modNameSeg = slugifySegment(modName);
+
+        java.util.List<String> segs = new java.util.ArrayList<>(4);
+        segs.add(modSeg);
+
+        for (String cs : extractCanonicalSegments(modSeg, category)) {
+            if (!cs.isEmpty() && !cs.equals(modSeg) && !cs.equals(modNameSeg) && !cs.equals(segs.getLast())) {
+                segs.add(cs);
+            }
+        }
+
+        if (subcategory != null && !subcategory.isBlank()) {
+            String[] parts = subcategory.split("(?:\\s+[/\u203A>]\\s+|\\s*[\u203A>]\\s*)");
+            for (String p : parts) {
+                java.util.List<String> subSegs = extractCanonicalSegments(modSeg, p);
+                // Skip prefix overlap with already-added category segments (e.g. "dungeons.devices" under "dungeons")
+                int overlap = 0;
+                while (overlap < subSegs.size() && (1 + overlap) < segs.size()
+                    && subSegs.get(overlap).equals(segs.get(1 + overlap))) {
+                    overlap++;
+                }
+                for (int i = overlap; i < subSegs.size(); i++) {
+                    String seg = subSegs.get(i);
+                    if (!seg.isEmpty() && !seg.equals(segs.getLast())) {
+                        segs.add(seg);
+                    }
+                }
+            }
+        }
+        return String.join(".", segs);
+    }
+
+    private static java.util.List<String> extractCanonicalSegments(String modSeg, String raw) {
+        if (raw == null || raw.isBlank()) return java.util.List.of();
+        String s = raw.trim();
+        // Dot-separated translation/config key (no spaces, contains dots)
+        if (!s.contains(" ") && s.contains(".")) {
+            String[] dotParts = s.split("\\.");
+            java.util.List<String> out = new java.util.ArrayList<>(dotParts.length);
+            for (String dp : dotParts) {
+                String seg = slugifySegment(dp);
+                if (!seg.isEmpty()) out.add(seg);
+            }
+            if (!out.isEmpty() && out.getFirst().equals(modSeg)) {
+                out.removeFirst();
+            }
+            if (!out.isEmpty() && out.getFirst().equals("config")) {
+                out.removeFirst();
+            }
+            if (out.size() > 1 && out.getLast().equals("config")) {
+                out.removeLast();
+            }
+            return out;
+        }
+        String single = slugifySegment(s);
+        return single.isEmpty() ? java.util.List.of() : java.util.List.of(single);
+    }
+
+    public static String computeSettingPath(String modulePath, String nameOrKey) {
+        if (nameOrKey == null || nameOrKey.isBlank()) {
+            return modulePath;
+        }
+        String s = nameOrKey.trim();
+        String leaf = (!s.contains(" ") && s.contains("."))
+            ? slugifySegment(s.substring(s.lastIndexOf('.') + 1))
+            : slugifySegment(s);
+        if (leaf.isEmpty()) {
+            return modulePath;
+        }
+        return modulePath + "." + leaf;
+    }
 
     private static final java.util.Set<String> GENERIC_CONTEXT_NAMES = java.util.Set.of(
         "general", "main", "misc", "miscellaneous", "other", "settings", "options",
@@ -393,6 +500,8 @@ public final class SettingEntry {
         private double step = 1.0;
         private List<String> enumLabels = List.of();
         private List<Object> enumValues = List.of();
+        private String modulePath;
+        private String settingPath;
 
         public Builder id(String id) { this.id = id; return this; }
         public Builder modId(String modId) { this.modId = modId; return this; }
@@ -405,6 +514,8 @@ public final class SettingEntry {
         public Builder searchTags(List<String> tags) { this.searchTags = tags; return this; }
         public Builder type(SettingType type) { this.type = type; return this; }
         public Builder access(SettingAccess access) { this.access = access; return this; }
+        public Builder modulePath(String modulePath) { this.modulePath = modulePath; return this; }
+        public Builder settingPath(String settingPath) { this.settingPath = settingPath; return this; }
         public Builder range(double min, double max, double step) {
             this.min = min;
             this.max = max;

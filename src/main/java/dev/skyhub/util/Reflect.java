@@ -1,6 +1,7 @@
 package dev.skyhub.util;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -182,6 +183,27 @@ public final class Reflect {
     public static String stripFormatting(String s) {
         if (s == null) return "";
         return s.replaceAll("§.", "").trim();
+    }
+
+    /**
+     * Extracts the underlying translation key from a Minecraft {@link Component} or
+     * ResourcefulConfig {@code TranslatableValue}, or returns {@code null} if not translatable.
+     * Used to derive stable, language-independent canonical module paths.
+     */
+    public static String extractTranslationKey(Object obj) {
+        if (obj == null) return null;
+        if (obj instanceof Component c && c.getContents() instanceof TranslatableContents tc) {
+            return tc.getKey();
+        }
+        Object comp = invoke(obj, "toComponent");
+        if (comp instanceof Component c && c.getContents() instanceof TranslatableContents tc) {
+            return tc.getKey();
+        }
+        Object key = invoke(obj, "value");
+        if (key instanceof String s && !s.contains(" ") && s.contains(".")) {
+            return s;
+        }
+        return null;
     }
 
     public static void clearCache() {
