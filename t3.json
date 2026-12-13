@@ -1,0 +1,19 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "scripts": [
+    {
+      "id": "run-modpack",
+      "name": "Run Modpack",
+      "command": "if [ -d \"/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home\" ]; then export JAVA_HOME=\"/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home\"; fi; ./gradlew runSkyblockEnhanced -Pskyhub.devauth=false",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+    },
+    {
+      "id": "dump-menu-tree",
+      "name": "Dump Menu Tree",
+      "command": "if [ -d \"/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home\" ]; then export JAVA_HOME=\"/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home\"; fi; ./gradlew runClient -Pskyhub.devauth=false -Pskyhub.dumpTree=true -Pskyhub.dumpTreeAndExit=true",
+      "icon": "debug",
+      "runOnWorktreeCreate": false
+    }
+  ]
+}

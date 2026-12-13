@@ -11,6 +11,7 @@ import dev.skyhub.adapter.mod.SkyblockerAdapter;
 import dev.skyhub.adapter.mod.StellaAdapter;
 import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
+import dev.skyhub.debug.MenuTreeDumper;
 import dev.skyhub.registry.UnifiedRegistry;
 import dev.skyhub.ui.SkyHubScreen;
 import dev.skyhub.ui.SkyHubSettingsScreen;
@@ -37,6 +38,8 @@ public final class SkyHubClient implements ClientModInitializer {
 
     private static KeyMapping openHubKey;
     private static KeyMapping openHudKey;
+    private static boolean autoDumpPending = Boolean.getBoolean("skyhub.dumpTree");
+    private static final boolean AUTO_DUMP_AND_EXIT = Boolean.getBoolean("skyhub.dumpTreeAndExit");
 
     @Override
     public void onInitializeClient() {
@@ -47,6 +50,22 @@ public final class SkyHubClient implements ClientModInitializer {
         registerCommands();
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (autoDumpPending && client.gui.screen() != null) {
+                autoDumpPending = false;
+                try {
+                    CustomMenuManager.getInstance().reload();
+                    UnifiedRegistry.getInstance().refresh();
+                    MenuTreeDumper.DumpResult res = MenuTreeDumper.dumpLive(MenuTreeDumper.defaultOutputDir());
+                    LOGGER.info("[SkyHub] Auto-dump complete: {} ({} settings, {} Other, {} duplicates)",
+                        res.textFile(), res.totalSettings(), res.totalOtherBucketSettings(), res.duplicateTitleGroups());
+                } catch (Throwable t) {
+                    LOGGER.error("[SkyHub] Auto-dump failed", t);
+                }
+                if (AUTO_DUMP_AND_EXIT) {
+                    client.stop();
+                }
+                return;
+            }
             if (client.gui.screen() != null) return;
             while (openHubKey.consumeClick()) {
                 client.gui.setScreen(new SkyHubScreen(null));
@@ -127,10 +146,31 @@ public final class SkyHubClient implements ClientModInitializer {
                         "\u00A7b[SkyHub]\u00A7r Reloaded " + settings + " settings, " + huds + " HUDs across " + mods + " mods (" + menus + " custom menus)."
                     ));
                     return 1;
-                }));
+                }))
+                .then(ClientCommands.literal("dump").executes(ctx -> executeDumpCommand(ctx.getSource())))
+                .then(ClientCommands.literal("debug")
+                    .then(ClientCommands.literal("dump").executes(ctx -> executeDumpCommand(ctx.getSource()))));
 
             var node = dispatcher.register(root);
             dispatcher.register(ClientCommands.literal("shhub").redirect(node));
         });
+    }
+
+    private int executeDumpCommand(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source) {
+        try {
+            CustomMenuManager.getInstance().reload();
+            UnifiedRegistry.getInstance().refresh();
+            MenuTreeDumper.DumpResult res = MenuTreeDumper.dumpLive(MenuTreeDumper.defaultOutputDir());
+            source.sendFeedback(Component.literal(
+                "\u00A7b[SkyHub]\u00A7r Dumped menu tree (" + res.totalSettings() + " settings, "
+                    + res.totalMods() + " mods, " + res.totalOtherBucketSettings() + " in Other, "
+                    + res.duplicateTitleGroups() + " duplicate title groups) to \u00A7e" + res.textFile()
+            ));
+            return 1;
+        } catch (Throwable t) {
+            LOGGER.error("[SkyHub] Failed to dump menu tree", t);
+            source.sendFeedback(Component.literal("\u00A7c[SkyHub]\u00A7r Dump failed: " + t.getMessage()));
+            return 0;
+        }
     }
 }

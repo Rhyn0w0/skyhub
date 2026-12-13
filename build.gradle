@@ -50,6 +50,16 @@ loom {
                 def devAuthAccount = providers.gradleProperty("skyhub.devauthAccount").orElse("main").get()
                 vmArg("-Ddevauth.account=${devAuthAccount}")
             }
+            if (providers.gradleProperty("skyhub.dumpTree").map { it.toBoolean() }.orElse(false).get()) {
+                vmArg("-Dskyhub.dumpTree=true")
+            }
+            if (providers.gradleProperty("skyhub.dumpTreeAndExit").map { it.toBoolean() }.orElse(false).get()) {
+                vmArg("-Dskyhub.dumpTreeAndExit=true")
+            }
+            def dumpTreeDir = providers.gradleProperty("skyhub.dumpTreeDir").orNull
+            if (dumpTreeDir) {
+                vmArg("-Dskyhub.dumpTreeDir=${dumpTreeDir}")
+            }
         }
     }
 }
