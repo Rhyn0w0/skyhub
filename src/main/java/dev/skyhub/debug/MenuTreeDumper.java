@@ -393,6 +393,23 @@ public final class MenuTreeDumper {
         }
         root.put("byMod", modsList);
 
+        // Complete layout-independent inventory (includes hidden & unplaced settings)
+        List<Map<String, Object>> allSettingsList = new ArrayList<>(settings.size());
+        for (SettingEntry s : settings) {
+            Map<String, Object> so = new LinkedHashMap<>();
+            so.put("id", s.id());
+            so.put("modId", s.modId());
+            so.put("category", s.category());
+            so.put("subcategory", s.subcategory());
+            so.put("rawName", s.name());
+            so.put("leafTitle", s.leafContext().isBlank() ? s.category() : s.leafContext());
+            so.put("type", s.type().name());
+            so.put("modulePath", s.modulePath());
+            so.put("settingPath", s.settingPath());
+            allSettingsList.add(so);
+        }
+        root.put("allSettings", allSettingsList);
+
         return root;
     }
 

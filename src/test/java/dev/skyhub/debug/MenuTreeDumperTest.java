@@ -100,4 +100,31 @@ class MenuTreeDumperTest {
         assertTrue(json.contains("SkyHanni failed (Boom)"));
         assertTrue(json.contains("skyhanni.dungeons.nonexistent"));
     }
+
+    @Test
+    void dumpsAllSettingsIncludingHiddenModules(@TempDir Path tempDir) throws Exception {
+        var layout = CustomMenuManager.parseLenient("""
+            {
+              "Dungeons": [ "skyhanni.dungeon.map" ],
+              "Hidden": [ "skyocean.party_finder" ]
+            }
+            """);
+
+        MenuTreeDumper.DumpResult res = MenuTreeDumper.dumpTo(
+            tempDir,
+            "Custom Pack",
+            layout,
+            List.of(new ModEntry("skyhanni", "SkyHanni", "9.6"), new ModEntry("skyocean", "SkyOcean", "1.0")),
+            List.of(
+                setting("sh:dng:map", "skyhanni", "SkyHanni", "Dungeon", "Map", "Enabled"),
+                setting("so:pf:en", "skyocean", "SkyOcean", "Party Finder", "", "Enabled")
+            ),
+            0
+        );
+
+        String json = Files.readString(res.jsonFile());
+        assertTrue(json.contains("\"allSettings\""));
+        assertTrue(json.contains("\"so:pf:en\""));
+        assertTrue(json.contains("\"skyocean.party_finder.enabled\""));
+    }
 }

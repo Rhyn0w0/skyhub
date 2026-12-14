@@ -358,4 +358,41 @@ class CustomMenuManagerTest {
         assertFalse(res.hasWarnings());
         assertTrue(res.stalePaths().isEmpty());
     }
+
+    @Test
+    void skipsLegacyRuleBasedMenusOnUpgradeWithoutDeletingFile(@TempDir Path tempDir) throws Exception {
+        String legacyJson = """
+            {
+              "name": "Default By Feature",
+              "catchAllSectionId": "general",
+              "sections": [
+                {
+                  "id": "dungeons",
+                  "title": "Dungeons",
+                  "match": { "featureTypes": ["DUNGEONS"] }
+                }
+              ]
+            }
+            """;
+        Path legacyFile = tempDir.resolve("default-by-type.json");
+        Files.writeString(legacyFile, legacyJson);
+        Files.writeString(tempDir.resolve("new-pack.jsonc"), """
+            {
+              "name": "New Pack",
+              "Dungeons": [ "skyhanni.dungeon" ]
+            }
+            """);
+
+        assertTrue(CustomMenuManager.isLegacyRuleLayoutJson(legacyJson));
+        assertNull(CustomMenuManager.parseLenient(legacyJson));
+
+        CustomMenuManager mgr = CustomMenuManager.getInstance();
+        mgr.reloadFrom(tempDir);
+
+        // Legacy file is skipped (falls back to Default if previously selected) AND preserved on disk
+        assertTrue(Files.exists(legacyFile));
+        assertNull(mgr.findByFileName("default-by-type.json"));
+        assertEquals(1, mgr.menus().size());
+        assertNotNull(mgr.findByFileName("new-pack.jsonc"));
+    }
 }

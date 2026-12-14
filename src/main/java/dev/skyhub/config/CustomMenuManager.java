@@ -154,6 +154,13 @@ public final class CustomMenuManager {
                 String fileName = file.getFileName().toString();
                 try {
                     String raw = Files.readString(file);
+                    if (isLegacyRuleLayoutJson(raw)) {
+                        SkyHubClient.LOGGER.warn(
+                            "[SkyHub] Skipping incompatible legacy menu '{}'. Delete it or migrate it to the new explicit module-path format (using bundled Default layout instead).",
+                            fileName
+                        );
+                        continue;
+                    }
                     CustomMenuLayout layout = parseLenient(raw);
                     if (layout != null && layout.hasContent()) {
                         menus.add(new LoadedMenu(fileName, layout));
@@ -179,7 +186,41 @@ public final class CustomMenuManager {
         if (rootEl == null || !rootEl.isJsonObject()) {
             return null;
         }
-        return parseExplicitLayout(rootEl.getAsJsonObject());
+        JsonObject root = rootEl.getAsJsonObject();
+        if (isLegacyRuleLayout(root)) {
+            return null;
+        }
+        return parseExplicitLayout(root);
+    }
+
+    public static boolean isLegacyRuleLayoutJson(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) return false;
+        try {
+            String sanitized = stripCommentsAndTrailingCommas(rawJson);
+            JsonReader reader = new JsonReader(new StringReader(sanitized));
+            reader.setStrictness(Strictness.LENIENT);
+            JsonElement rootEl = JsonParser.parseReader(reader);
+            return rootEl != null && rootEl.isJsonObject() && isLegacyRuleLayout(rootEl.getAsJsonObject());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isLegacyRuleLayout(JsonObject root) {
+        if (!root.has("sections") || !root.get("sections").isJsonArray()) {
+            return false;
+        }
+        var arr = root.getAsJsonArray("sections");
+        if (arr.isEmpty()) {
+            return root.has("catchAllSectionId");
+        }
+        JsonElement first = arr.get(0);
+        if (!first.isJsonObject()) {
+            return false;
+        }
+        JsonObject obj = first.getAsJsonObject();
+        return obj.has("match") || obj.has("autoGroupByMod")
+            || (obj.has("id") && obj.has("title"));
     }
 
     private static CustomMenuLayout parseExplicitLayout(JsonObject root) {

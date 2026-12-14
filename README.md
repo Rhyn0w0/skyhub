@@ -11,7 +11,7 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
   - Switch to any single mod's native categories anytime from the top-left **`SKYHUB ▾`** dropdown.
   - Global multi-token fuzzy search across all indexed mods (e.g. `odin term`, `sh farm`, `sb solver`, `pwdr`) that auto-expands matching sections.
   - Inline live controls (boolean toggles, numeric sliders + step buttons, enum cyclers, inline string editing, color swatches, reset-to-default).
-  - Right-click any module header or setting row to copy its canonical module path (`skyblocker.dungeons.devices`, etc.) for custom menus.
+  - Right-click any module header or setting row to copy its canonical module path (`skyblocker.dungeons.devices`, etc.) for custom menus (right-clicking an enum button cycles backwards; right-click elsewhere on its row to copy).
 - **Unified Drag-and-Drop HUD Canvas (`]` or `/skyhub hud`)**
   - Manage HUD positions and scales across **SkyHanni**, **Skyblocker**, **Odin**, **SkyOcean**, **CustomScoreboard**, and **Stella** on one shared canvas.
   - Filter widgets cleanly using composable **Mod**, **Type**, and **Visibility** (`All HUDs` / `Active` / `Disabled`) dropdowns.
