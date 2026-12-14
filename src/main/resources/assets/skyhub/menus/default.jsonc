@@ -12,50 +12,6 @@
   "name": "Default",
   "description": "Curated SkyBlock feature layout organized by activity across all installed mods",
 
-  "Mod Settings": [
-    {
-      "_color": "#94A3B8",
-      "_subtitle": "PackCore, updates, performance, repositories & developer tools",
-      "_dividerAfter": true,
-      "Updates, PackCore & Data": [
-        { "PackCore": "packcore" },
-        "skyhanni.about",
-        "stella.general.updates",
-        "sbo.general.new_settings",
-        "skyhanni.dev.repository",
-        "skyhanni.dev.neu_repository",
-        "skyrecipes.data",
-      ],
-      "Menus, Performance & Privacy": [
-        "odin.render.click_gui",
-        "odin.render.render_optimizer",
-        "odin.render.performance_hud",
-        { "SBO Appearance": "sbo.look" },
-        "sbo.performance",
-        "sbo.privacy",
-        "skyocean.general",
-        "skyblocker.general",
-        "skyblocker.misc",
-        "skyhanni.misc.tracker",
-      ],
-      "Developer & Debug": [
-        "skyhanni.dev",
-        "skyhanni.dev.main_toggles",
-        "skyhanni.dev.debug",
-        "skyhanni.dev.debug_mob",
-        "skyhanni.dev.minecraft_console",
-        "skyhanni.dev.dev_tools",
-        "skyhanni.dev.parkour_waypoints",
-        "skyhanni.dev.repo_pattern",
-        "skyblocker.debug",
-        "sbo.debug",
-        "skyblockpv.dev",
-        "skyblock_enhancements.dev_tools",
-        "odin.render.render_test",
-      ],
-    },
-  ],
-
   "Dungeons": [
     {
       "_color": "#A855F7",
@@ -855,6 +811,7 @@
     {
       "_color": "#6366F1",
       "_subtitle": "Chat filters, enhancements, party commands & Discord presence",
+      "_dividerAfter": true,
       "Chat Enhancements": [
         "enhanced_chat.chat_enhancements",
         "skyhanni.chat",
@@ -881,6 +838,57 @@
       "Discord Rich Presence": [
         "skyhanni.gui.discord_rich_presence",
         "skyblocker.misc.rich_presence",
+      ],
+    },
+  ],
+
+  "Mod Settings": [
+    {
+      "_color": "#94A3B8",
+      "_subtitle": "Menus, appearance, performance & privacy",
+      "Menus, Performance & Privacy": [
+        "odin.render.click_gui",
+        "odin.render.render_optimizer",
+        "odin.render.performance_hud",
+        { "SBO Appearance": "sbo.look" },
+        "sbo.performance",
+        "sbo.privacy",
+        "skyocean.general",
+        "skyblocker.general",
+        "skyblocker.misc",
+        "skyhanni.misc.tracker",
+      ],
+    },
+  ],
+
+  "Dev": [
+    {
+      "_color": "#F59E0B",
+      "_subtitle": "Updates, repositories, debug tools & menu warnings",
+      "_devOnly": true,
+      "Updates, PackCore & Data": [
+        { "PackCore": "packcore" },
+        "skyhanni.about",
+        "stella.general.updates",
+        "sbo.general.new_settings",
+        "skyhanni.dev.repository",
+        "skyhanni.dev.neu_repository",
+        "skyrecipes.data",
+      ],
+      "Developer & Debug": [
+        "skyhanni.dev",
+        "skyhanni.dev.main_toggles",
+        "skyhanni.dev.debug",
+        "skyhanni.dev.debug_mob",
+        "skyhanni.dev.minecraft_console",
+        "skyhanni.dev.dev_tools",
+        "skyhanni.dev.parkour_waypoints",
+        "skyhanni.dev.repo_pattern",
+        "skyblocker.debug",
+        "sbo.debug",
+        "skyblockpv.dev",
+        "skyblock_enhancements.dev_tools",
+        "odin.render.render_test",
       ],
     },
   ],

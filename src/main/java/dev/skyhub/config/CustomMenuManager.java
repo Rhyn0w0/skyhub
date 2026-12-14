@@ -18,6 +18,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -126,7 +127,32 @@ public final class CustomMenuManager {
     }
 
     public void reload() {
+        if (isDebugLaunch()) {
+            cachedDefaultLayout = null;
+        }
         reloadFrom(menusDir());
+    }
+
+    /**
+     * Returns true when running in a Fabric development environment or with a JDWP debugger attached.
+     */
+    public static boolean isDebugLaunch() {
+        try {
+            if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+            // Unit tests without FabricLoader initialized
+        }
+        try {
+            for (String arg : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
+                if (arg.startsWith("-agentlib:jdwp") || arg.startsWith("-Xrunjdwp")) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     public void reloadFrom(Path dir) {
@@ -346,6 +372,13 @@ public final class CustomMenuManager {
                     }
                     continue;
                 }
+                if (key.equalsIgnoreCase("_devOnly") || key.equalsIgnoreCase("_debugOnly")) {
+                    try {
+                        target.devOnly = val.getAsBoolean();
+                    } catch (Exception ignored) {
+                    }
+                    continue;
+                }
                 String path = val.getAsString().trim();
                 if (!path.isEmpty()) {
                     target.items.add(new CustomMenuLayout.ModuleRef(path, key));
@@ -502,6 +535,15 @@ public final class CustomMenuManager {
         List<SettingEntry> scopedSettings,
         List<ModEntry> scopedMods
     ) {
+        return evaluateFull(layout, scopedSettings, scopedMods, true);
+    }
+
+    public static EvaluationResult evaluateFull(
+        CustomMenuLayout layout,
+        List<SettingEntry> scopedSettings,
+        List<ModEntry> scopedMods,
+        boolean includeDev
+    ) {
         if (layout == null || !layout.hasContent()) {
             return EvaluationResult.EMPTY;
         }
@@ -567,8 +609,12 @@ public final class CustomMenuManager {
 
         // Build evaluated sidebar sections in declared order
         List<EvaluatedSection> sections = new ArrayList<>(layout.explicitSections.size() + 1);
+        int devSectionIdx = -1;
         for (int i = 0; i < layout.explicitSections.size(); i++) {
             CustomMenuLayout.ExplicitSection sec = layout.explicitSections.get(i);
+            if (sec.devOnly && !includeDev) {
+                continue;
+            }
             String id = (sec.id != null && !sec.id.isBlank()) ? sec.id : ("section_" + i);
             String title = (sec.title != null && !sec.title.isBlank()) ? sec.title : id;
             String subtitle = sec.subtitle != null ? sec.subtitle : "";
@@ -580,6 +626,9 @@ public final class CustomMenuManager {
                 recomputeTotal(root);
             }
 
+            if (sec.devOnly && devSectionIdx < 0) {
+                devSectionIdx = sections.size();
+            }
             sections.add(new EvaluatedSection(
                 id, title, subtitle, accent, sec.dividerAfter,
                 List.copyOf(sectionEntries), List.copyOf(roots),
@@ -643,12 +692,7 @@ public final class CustomMenuManager {
         }
         List<String> unplacedModulePaths = List.copyOf(unplacedByModule.keySet());
 
-        if (!adapterNotices.isEmpty() || !staleNotices.isEmpty() || !unplacedSettings.isEmpty()) {
-            if (!sections.isEmpty()) {
-                int lastIdx = sections.size() - 1;
-                sections.set(lastIdx, sections.get(lastIdx).withDividerAfter(true));
-            }
-
+        if (includeDev && (!adapterNotices.isEmpty() || !staleNotices.isEmpty() || !unplacedSettings.isEmpty())) {
             List<SettingTreeBuilder.SectionNode> warnRoots = new ArrayList<>();
             if (!adapterNotices.isEmpty()) {
                 SettingTreeBuilder.SectionNode adapterNode = new SettingTreeBuilder.SectionNode(
@@ -698,17 +742,48 @@ public final class CustomMenuManager {
             String warnSubtitle = buildWarningsSubtitle(adapterNotices.size(), staleNotices.size(), unplacedModulePaths.size());
             int warnAccent = hasHardAdapterFailure ? SkyHubTheme.ACCENT_RED : SkyHubTheme.ACCENT_AMBER;
 
-            sections.add(new EvaluatedSection(
-                WARNINGS_SECTION_ID,
-                "Warnings",
-                warnSubtitle,
-                warnAccent,
-                false,
-                List.copyOf(unplacedSettings),
-                List.copyOf(warnRoots),
-                warningCount,
-                true
-            ));
+            if (devSectionIdx >= 0) {
+                EvaluatedSection dev = sections.get(devSectionIdx);
+                List<SettingEntry> mergedEntries = new ArrayList<>(dev.entries().size() + unplacedSettings.size());
+                mergedEntries.addAll(unplacedSettings);
+                mergedEntries.addAll(dev.entries());
+
+                List<SettingTreeBuilder.SectionNode> mergedRoots = new ArrayList<>(warnRoots.size() + dev.roots().size());
+                mergedRoots.addAll(warnRoots);
+                mergedRoots.addAll(dev.roots());
+
+                String mergedSubtitle = dev.subtitle().isEmpty()
+                    ? warnSubtitle
+                    : (dev.subtitle() + " \u2022 " + warnSubtitle);
+
+                sections.set(devSectionIdx, new EvaluatedSection(
+                    dev.id(),
+                    dev.title(),
+                    mergedSubtitle,
+                    hasHardAdapterFailure ? SkyHubTheme.ACCENT_RED : dev.accentColor(),
+                    dev.dividerAfter(),
+                    List.copyOf(mergedEntries),
+                    List.copyOf(mergedRoots),
+                    mergedEntries.size(),
+                    true
+                ));
+            } else {
+                if (!sections.isEmpty()) {
+                    int lastIdx = sections.size() - 1;
+                    sections.set(lastIdx, sections.get(lastIdx).withDividerAfter(true));
+                }
+                sections.add(new EvaluatedSection(
+                    WARNINGS_SECTION_ID,
+                    "Warnings",
+                    warnSubtitle,
+                    warnAccent,
+                    false,
+                    List.copyOf(unplacedSettings),
+                    List.copyOf(warnRoots),
+                    warningCount,
+                    true
+                ));
+            }
         }
 
         return new EvaluationResult(

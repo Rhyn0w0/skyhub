@@ -27,6 +27,8 @@ public final class CustomMenuLayout {
         /** Optional hex color string like "#A855F7" or "0xFFA855F7". */
         public String color = "";
         public boolean dividerAfter = false;
+        /** If true, section is only shown during debugging/dev launches (and absorbs Warnings). */
+        public boolean devOnly = false;
         public List<ExplicitItem> items = new ArrayList<>();
     }
 

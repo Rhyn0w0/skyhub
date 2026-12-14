@@ -1,5 +1,6 @@
 package dev.skyhub.ui;
 
+import dev.skyhub.SkyHubClient;
 import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
 import dev.skyhub.model.ModCatalog;
@@ -7,6 +8,7 @@ import dev.skyhub.model.ModEntry;
 import dev.skyhub.model.SettingEntry;
 import dev.skyhub.registry.FuzzySearchIndex;
 import dev.skyhub.registry.UnifiedRegistry;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -247,7 +249,9 @@ public final class SkyHubScreen extends Screen {
             var layoutToUse = activeCustomMenu != null
                 ? activeCustomMenu.layout()
                 : CustomMenuManager.defaultLayout();
-            CustomMenuManager.EvaluationResult eval = CustomMenuManager.evaluateFull(layoutToUse, scopedSettings, visibleMods);
+            CustomMenuManager.EvaluationResult eval = CustomMenuManager.evaluateFull(
+                layoutToUse, scopedSettings, visibleMods, CustomMenuManager.isDebugLaunch()
+            );
             hiddenSettingIds = eval.hiddenSettingIds();
             List<CustomMenuManager.EvaluatedSection> evaluated = eval.sections();
             if (activeCustomMenu == null) {
@@ -440,8 +444,20 @@ public final class SkyHubScreen extends Screen {
         g.text(font, arrow, brandDropX + brandDropW - 6 - arrowW, pillY + 6,
             (modDropdownOpen || brandHovered) ? brandAccent : SkyHubTheme.TEXT_MUTED, false);
         int maxBrandW = Math.max(40, brandDropW - 18 - arrowW);
-        g.text(font, SkyHubTheme.truncate(font, brandText, maxBrandW), brandDropX + 9, pillY + 6,
+        String drawnBrand = SkyHubTheme.truncate(font, brandText, maxBrandW);
+        g.text(font, drawnBrand, brandDropX + 9, pillY + 6,
             scopedMod != null ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.ACCENT_CYAN, true);
+        if (scopedMod == null) {
+            String ver = skyHubVersionLabel();
+            if (!ver.isEmpty()) {
+                int brandW = font.width(drawnBrand);
+                int verAvail = maxBrandW - brandW - 5;
+                if (verAvail >= 18) {
+                    g.text(font, SkyHubTheme.truncate(font, ver, verAvail),
+                        brandDropX + 9 + brandW + 5, pillY + 6, SkyHubTheme.TEXT_MUTED, false);
+                }
+            }
+        }
 
         // Header control: [20x20 Square Reload]
         boolean refreshHovered = mouseX >= btnRefreshX && mouseX <= btnRefreshX + btnRefreshSize
@@ -482,6 +498,17 @@ public final class SkyHubScreen extends Screen {
         if (modDropdownOpen) {
             renderModDropdown(g, mouseX, mouseY);
         }
+    }
+
+    private static String skyHubVersionLabel() {
+        String raw = FabricLoader.getInstance()
+            .getModContainer(SkyHubClient.MOD_ID)
+            .map(c -> c.getMetadata().getVersion().getFriendlyString())
+            .orElse("");
+        if (raw.isEmpty()) return "";
+        int plus = raw.indexOf('+');
+        String clean = plus > 0 ? raw.substring(0, plus) : raw;
+        return clean.startsWith("v") ? clean : "v" + clean;
     }
 
     private int dropdownPopupW() {
@@ -537,14 +564,26 @@ public final class SkyHubScreen extends Screen {
 
                 String label = isSkyHub ? "SKYHUB" : mod.displayName();
                 int maxW = dw - 24 - countW;
+                String drawnLabel = SkyHubTheme.truncate(font, label, maxW);
                 g.text(
                     font,
-                    SkyHubTheme.truncate(font, label, maxW),
+                    drawnLabel,
                     dx + 14,
                     y + 6,
                     isSkyHub ? SkyHubTheme.ACCENT_CYAN : (selected ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.TEXT_SECONDARY),
                     isSkyHub || selected
                 );
+                if (isSkyHub) {
+                    String ver = skyHubVersionLabel();
+                    if (!ver.isEmpty()) {
+                        int labelW = font.width(drawnLabel);
+                        int verAvail = maxW - labelW - 5;
+                        if (verAvail >= 18) {
+                            g.text(font, SkyHubTheme.truncate(font, ver, verAvail),
+                                dx + 14 + labelW + 5, y + 6, SkyHubTheme.TEXT_MUTED, false);
+                        }
+                    }
+                }
             }
 
             if (isSkyHub && totalItems > 1) {

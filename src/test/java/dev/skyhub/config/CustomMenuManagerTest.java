@@ -72,9 +72,13 @@ class CustomMenuManagerTest {
         assertTrue(fishing.roots().stream().anyMatch(n -> n.title().equals("Sea Creatures & Alerts") && n.totalSettings() == 1));
         assertTrue(fishing.roots().stream().anyMatch(n -> n.title().equals("Trophy, Lava & Hotspots") && n.totalSettings() == 1));
 
-        var modSettings = res.sections().stream().filter(s -> s.id().equals("mod_settings")).findFirst().orElseThrow();
-        assertTrue(modSettings.dividerAfter());
-        assertEquals(1, modSettings.entries().size());
+        var chatSocial = res.sections().stream().filter(s -> s.id().equals("chat_social")).findFirst().orElseThrow();
+        assertTrue(chatSocial.dividerAfter());
+
+        var dev = res.sections().stream().filter(s -> s.id().equals("dev")).findFirst().orElseThrow();
+        assertEquals(1, dev.entries().size());
+        assertEquals("dev", res.sections().getLast().id());
+        assertEquals("mod_settings", res.sections().get(res.sections().size() - 2).id());
     }
 
     @Test
@@ -340,5 +344,46 @@ class CustomMenuManagerTest {
         assertEquals("party_finder", layout.explicitSections.get(0).id);
         assertEquals("Party Finder", layout.explicitSections.get(0).title);
         assertEquals(2, layout.explicitSections.get(0).items.size());
+    }
+
+    @Test
+    void devOnlySectionMergesWarningsInDebugAndIsHiddenInProd() {
+        String jsonc = """
+            {
+              "Dungeons": [ "skyhanni.dungeons.map" ],
+              "Dev": [
+                {
+                  "_devOnly": true,
+                  "Debug": [ "skyhanni.dev.debug" ]
+                }
+              ]
+            }
+            """;
+
+        CustomMenuLayout layout = CustomMenuManager.parseLenient(jsonc);
+        assertNotNull(layout);
+        assertEquals(2, layout.explicitSections.size());
+        assertTrue(layout.explicitSections.get(1).devOnly);
+
+        List<SettingEntry> all = List.of(
+            setting("sh:map", "skyhanni", "SkyHanni", "Dungeons", "Map", "Enabled"),
+            setting("sh:dbg", "skyhanni", "SkyHanni", "Dev", "Debug", "Enabled"),
+            setting("odin:unplaced", "odin", "Odin", "Dungeons", "Terminals", "Enabled")
+        );
+
+        // Debug launch: Dev section is present and absorbs Warnings (no separate Warnings tab)
+        var debugRes = CustomMenuManager.evaluateFull(layout, all, List.of(), true);
+        assertEquals(2, debugRes.sections().size());
+        var devSec = debugRes.sections().get(1);
+        assertEquals("Dev", devSec.title());
+        assertTrue(devSec.isWarnings());
+        assertTrue(devSec.roots().stream().anyMatch(r -> r.title().equals("Unplaced Modules")));
+        assertTrue(devSec.roots().stream().anyMatch(r -> r.title().equals("Debug")));
+
+        // Prod launch: Dev section and Warnings are both hidden
+        var prodRes = CustomMenuManager.evaluateFull(layout, all, List.of(), false);
+        assertEquals(1, prodRes.sections().size());
+        assertEquals("Dungeons", prodRes.sections().get(0).title());
+        assertFalse(prodRes.hasWarnings());
     }
 }
