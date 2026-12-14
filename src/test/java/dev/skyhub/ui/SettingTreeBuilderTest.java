@@ -30,6 +30,28 @@ class SettingTreeBuilderTest {
     }
 
     @Test
+    void groupNavigationKeepsCustomOrderAndIndependentChildExpansion() {
+        var group = new SettingTreeBuilder.SectionNode("dungeons", "Dungeons", 0, 0, null);
+        var child = new SettingTreeBuilder.SectionNode("maps", "Maps", 1, 0, null);
+        var before = setting("odin", "Odin", "Dungeons", "", "Timer");
+        var inside = setting("odin", "Odin", "Dungeons", "Maps", "Scale");
+        var after = setting("odin", "Odin", "Dungeons", "", "Score");
+        child.addOrderedEntry(inside);
+        group.addOrderedEntry(before);
+        group.addOrderedChild(child);
+        group.addOrderedEntry(after);
+
+        var rows = SettingTreeBuilder.flattenContents(group, Set.of("maps"));
+        assertEquals(4, rows.size());
+        assertEquals(before, assertInstanceOf(SettingTreeBuilder.SettingItemRow.class, rows.getFirst()).entry());
+        assertEquals(child, assertInstanceOf(SettingTreeBuilder.SectionHeaderRow.class, rows.get(1)).node());
+        assertEquals(inside, assertInstanceOf(SettingTreeBuilder.SettingItemRow.class, rows.get(2)).entry());
+        assertEquals(after, assertInstanceOf(SettingTreeBuilder.SettingItemRow.class, rows.getLast()).entry());
+        assertEquals(3, SettingTreeBuilder.flattenContents(group, Set.of()).size());
+        assertEquals(1, SettingTreeBuilder.flatten(List.of(group), Set.of(), false).size());
+    }
+
+    @Test
     void buildsRecursiveCollapsibleSectionsAndFlattensCorrectly() {
         List<SettingEntry> entries = List.of(
             setting("skyhanni", "SkyHanni", "Ashfang", "Gravity Orbs", "Enabled"),

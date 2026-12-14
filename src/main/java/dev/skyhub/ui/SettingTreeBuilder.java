@@ -277,6 +277,13 @@ public final class SettingTreeBuilder {
         return rows;
     }
 
+    /** The selected group already has a heading in the navigation column. */
+    static List<VisibleRow> flattenContents(SectionNode group, Set<String> expandedKeys) {
+        List<VisibleRow> rows = new ArrayList<>();
+        flattenContents(group, expandedKeys, false, rows, 0);
+        return rows;
+    }
+
     private static void flattenNode(
         SectionNode node,
         Set<String> expandedKeys,
@@ -295,6 +302,11 @@ public final class SettingTreeBuilder {
             itemDepth = node.depth() + 1;
         }
 
+        flattenContents(node, expandedKeys, forceExpandAll, out, itemDepth);
+    }
+
+    private static void flattenContents(SectionNode node, Set<String> expandedKeys, boolean forceExpandAll,
+                                        List<VisibleRow> out, int itemDepth) {
         // Direct notice rows (e.g. adapter issues / stale paths in Warnings)
         List<NoticeEntry> notices = node.notices();
         int noticeCount = notices.size();

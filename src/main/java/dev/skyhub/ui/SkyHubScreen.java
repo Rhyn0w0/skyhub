@@ -59,6 +59,10 @@ public final class SkyHubScreen extends Screen {
     private List<SettingTreeBuilder.SectionNode> sectionRoots = List.of();
     private List<SettingTreeBuilder.VisibleRow> visibleRows = List.of();
     private int totalRowsHeight = 0;
+    private static final int GROUP_HEIGHT = 30;
+    private int groupWidth;
+    private int groupScroll;
+    private SettingTreeBuilder.SectionNode selectedGroup;
 
     // Scroll state
     private double sidebarScroll = 0;
@@ -299,22 +303,49 @@ public final class SkyHubScreen extends Screen {
         }
 
         if (resetExpansion) {
+            selectedGroup = null;
+            groupScroll = 0;
             expandedSections.clear();
-            if (sectionRoots.size() <= 3) {
-                for (var root : sectionRoots) expandedSections.add(root.key());
+        }
+        groupWidth = !searching && contentW >= 450 && sectionRoots.size() > 1
+            && !isViewingWarningsSection() && sectionRoots.stream().noneMatch(SettingTreeBuilder.SectionNode::hideHeader)
+            ? Math.min(182, contentW / 3) : 0;
+        if (groupWidth > 0) {
+            var previous = selectedGroup;
+            selectedGroup = sectionRoots.stream()
+                .filter(node -> previous != null && node.key().equals(previous.key()))
+                .findFirst().orElse(sectionRoots.getFirst());
+            if (previous == null || !previous.key().equals(selectedGroup.key())) {
+                collectAllKeys(selectedGroup, expandedSections);
             }
+        } else if (resetExpansion && sectionRoots.size() <= 3) {
+            for (var root : sectionRoots) expandedSections.add(root.key());
         }
         rebuildVisibleRows();
     }
 
+    private List<SettingTreeBuilder.SectionNode> collapsibleRoots() {
+        return groupWidth == 0 ? sectionRoots : List.copyOf(selectedGroup.children().values());
+    }
+
+    private void selectGroup(SettingTreeBuilder.SectionNode group) {
+        closeInlineStringEditor(true);
+        selectedGroup = group;
+        listScroll = 0;
+        expandAllSections();
+    }
+
     private void rebuildVisibleRows() {
         if (isSearching()) {
+            groupWidth = 0;
             // Keep the index's relevance order even when results span multiple mods.
             visibleRows = filteredSettings.stream()
                 .<SettingTreeBuilder.VisibleRow>map(entry -> new SettingTreeBuilder.SettingItemRow(entry, entry.contextualNameIfAmbiguous(), 0, true, true))
                 .toList();
         } else {
-            visibleRows = SettingTreeBuilder.flatten(sectionRoots, expandedSections, false);
+            visibleRows = groupWidth > 0
+                ? SettingTreeBuilder.flattenContents(selectedGroup, expandedSections)
+                : SettingTreeBuilder.flatten(sectionRoots, expandedSections, false);
         }
         int total = 10;
         for (SettingTreeBuilder.VisibleRow row : visibleRows) {
@@ -334,14 +365,14 @@ public final class SkyHubScreen extends Screen {
     private boolean areAllSectionsExpanded() {
         if (sectionRoots.isEmpty()) return false;
         Set<String> allKeys = new HashSet<>();
-        for (SettingTreeBuilder.SectionNode root : sectionRoots) {
+        for (SettingTreeBuilder.SectionNode root : collapsibleRoots()) {
             collectAllKeys(root, allKeys);
         }
         return !allKeys.isEmpty() && expandedSections.containsAll(allKeys);
     }
 
     private void expandAllSections() {
-        for (SettingTreeBuilder.SectionNode root : sectionRoots) {
+        for (SettingTreeBuilder.SectionNode root : collapsibleRoots()) {
             collectAllKeys(root, expandedSections);
         }
         rebuildVisibleRows();
@@ -354,7 +385,7 @@ public final class SkyHubScreen extends Screen {
     }
 
     private boolean hasCollapsibleSections() {
-        for (SettingTreeBuilder.SectionNode root : sectionRoots) {
+        for (SettingTreeBuilder.SectionNode root : collapsibleRoots()) {
             if (!root.hideHeader() || !root.children().isEmpty()) {
                 return true;
             }
@@ -391,6 +422,7 @@ public final class SkyHubScreen extends Screen {
         sidebarScroll = Math.max(0, Math.min(maxSide, sidebarScroll));
 
         int availListH = Math.max(40, bodyH - DETAIL_BANNER_H);
+        groupScroll = Math.clamp(groupScroll, 0, Math.max(0, sectionRoots.size() * GROUP_HEIGHT + 12 - availListH));
         int maxList = Math.max(0, totalRowsHeight - availListH);
         listScroll = Math.max(0, Math.min(maxList, listScroll));
 
@@ -727,11 +759,38 @@ public final class SkyHubScreen extends Screen {
     }
 
     private int displayDepth(SettingTreeBuilder.VisibleRow row) {
-        return Math.clamp(row.depth(), 0, 4);
+        return Math.clamp(row.depth() - (groupWidth > 0 ? 1 : 0), 0, 4);
     }
 
     private int indentStep() {
-        return Math.clamp((contentW - 190) / 8, 4, 14);
+        return Math.clamp((contentW - groupWidth - 190) / 8, 4, 14);
+    }
+
+    private void renderGroups(GuiGraphicsExtractor g, int mx, int my) {
+        int right = contentX + groupWidth;
+        g.fill(contentX + 1, listY, right, listY + listH, SkyHubTheme.SIDEBAR_BG);
+        g.verticalLine(right, listY, listY + listH, SkyHubTheme.BORDER_MUTED);
+        g.enableScissor(contentX + 1, listY, right, listY + listH);
+        int y = listY + 6 - groupScroll;
+        for (var group : sectionRoots) {
+            boolean selected = group == selectedGroup;
+            boolean hover = !modDropdownOpen && mx > contentX && mx < right && my >= listY && my < listY + listH
+                && my >= y && my < y + GROUP_HEIGHT - 2;
+            if (selected || hover) {
+                g.fill(contentX + 5, y, right - 5, y + GROUP_HEIGHT - 2,
+                    selected ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_HOVER);
+            }
+            String title = SkyHubTheme.truncate(font, group.title(), groupWidth - 24);
+            g.text(font, title, contentX + 11, y + 4, selected ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.TEXT_PRIMARY, false);
+            int count = group.totalSettings();
+            String detail = count == 1 ? "1 setting" : count + " settings";
+            if (group.modBadge() != null) detail = group.modBadge() + "  ·  " + detail;
+            g.text(font, SkyHubTheme.truncate(font, detail, groupWidth - 24), contentX + 11, y + 16, SkyHubTheme.TEXT_MUTED, false);
+            if (hover && !title.equals(group.title())) g.setTooltipForNextFrame(font, Component.literal(group.title()), mx, my);
+            y += GROUP_HEIGHT;
+        }
+        g.disableScissor();
+        SkyHubTheme.drawScrollThumb(g, right - 3, listY, listH, sectionRoots.size() * GROUP_HEIGHT + 12, groupScroll);
     }
 
     private void renderContentArea(GuiGraphicsExtractor g, int mouseX, int mouseY) {
@@ -741,6 +800,7 @@ public final class SkyHubScreen extends Screen {
 
         listY = bodyY + DETAIL_BANNER_H;
         listH = bodyH - DETAIL_BANNER_H;
+        if (groupWidth > 0) renderGroups(g, mouseX, mouseY);
 
         if (visibleRows.isEmpty()) {
             renderEmptyOrFallbackState(g, selectedMod, mouseX, mouseY);
@@ -753,8 +813,8 @@ public final class SkyHubScreen extends Screen {
         SettingTreeBuilder.SectionNode hoveredHeaderForTooltip = null;
         SettingTreeBuilder.NoticeEntry hoveredNoticeForTooltip = null;
         int y = listY + 6 - (int) listScroll;
-        int baseRowX = contentX + 6;
-        int baseRowW = contentW - 16;
+        int baseRowX = contentX + groupWidth + 6;
+        int baseRowW = contentW - groupWidth - 16;
 
         for (SettingTreeBuilder.VisibleRow row : visibleRows) {
             if (row instanceof SettingTreeBuilder.SectionHeaderRow hdr && hdr.depth() == 0 && y > listY + 6 - (int) listScroll) {
@@ -1090,7 +1150,7 @@ public final class SkyHubScreen extends Screen {
         int titleY = detail.isBlank() ? (y + (h - font.lineHeight) / 2 + 1) : (y + 6);
 
         // Show compact colored mod badge when viewing cross-mod feature groups
-        if (!isSearching() && resolveActiveSingleMod() == null && w - controlAreaW > 145) {
+        if ((groupWidth == 0 || item.depth() == 0) && !isSearching() && resolveActiveSingleMod() == null && w - controlAreaW > 145) {
             String badge = ModCatalog.shortLabel(entry.modId(), entry.modName());
             int bw = SkyHubTheme.drawBadge(g, font, titleX, titleY - 2, badge, entry.modAccentColor());
             titleX += bw + 5;
@@ -1244,7 +1304,9 @@ public final class SkyHubScreen extends Screen {
         g.fill(panelX + 1, fy, panelX + panelW - 1, fy + FOOTER_H - 1, SkyHubTheme.SIDEBAR_BG);
         g.horizontalLine(panelX, panelX + panelW - 1, fy, SkyHubTheme.BORDER_SUBTLE);
         boolean toast = System.currentTimeMillis() < toastExpiresAt && !toastMessage.isBlank();
-        String message = toast ? toastMessage : filteredSettings.size() + " settings";
+        String message = toast ? toastMessage : groupWidth > 0
+            ? selectedGroup.title() + "  /  " + selectedGroup.totalSettings() + " settings"
+            : filteredSettings.size() + " settings";
         g.text(font, SkyHubTheme.truncate(font, message, panelW - 174), panelX + 9, fy + 9,
             toast ? SkyHubTheme.ACCENT_GREEN : SkyHubTheme.TEXT_MUTED, false);
         int x = panelX + panelW - 158;
@@ -1410,6 +1472,16 @@ public final class SkyHubScreen extends Screen {
             }
         }
 
+        if (groupWidth > 0 && mx > contentX && mx < contentX + groupWidth && my >= listY && my < listY + listH) {
+            int offset = (int) my - listY - 6 + groupScroll;
+            int index = offset / GROUP_HEIGHT;
+            if (offset >= 0 && index < sectionRoots.size() && offset % GROUP_HEIGHT < GROUP_HEIGHT - 2) {
+                var group = sectionRoots.get(index);
+                if (button == 0) selectGroup(group);
+            }
+            return true;
+        }
+
         // 5. Fallback big button when selected mod has 0 settings
         if (selectedMod != null && selectedMod.settingCount() == 0 && visibleRows.isEmpty() && selectedMod.hasNativeMenu()) {
             int cx = contentX + contentW / 2;
@@ -1432,8 +1504,8 @@ public final class SkyHubScreen extends Screen {
 
         // 6. Collapsible section headers & setting rows click
         if (mx >= contentX && mx < panelX + panelW && my >= listY && my < listY + listH) {
-            int baseRowX = contentX + 6;
-            int baseRowW = contentW - 16;
+            int baseRowX = contentX + groupWidth + 6;
+            int baseRowW = contentW - groupWidth - 16;
             int y = listY + 6 - (int) listScroll;
 
             for (SettingTreeBuilder.VisibleRow row : visibleRows) {
@@ -1684,8 +1756,12 @@ public final class SkyHubScreen extends Screen {
             return true;
         }
         if (mouseX >= contentX && mouseX < panelX + panelW && mouseY >= listY && mouseY < listY + listH) {
-            closeInlineStringEditor(true);
-            listScroll -= scrollY * 32.0;
+            if (mouseX < contentX + groupWidth) {
+                groupScroll -= (int) Math.round(scrollY * GROUP_HEIGHT);
+            } else {
+                closeInlineStringEditor(true);
+                listScroll -= scrollY * 32.0;
+            }
             clampScrolls();
             return true;
         }

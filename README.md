@@ -8,6 +8,7 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
 
 - **Unified Settings Hub & Global Fuzzy Search (`\`, `/skyhub`, or `/skyhub config`)**
   - Activity sidebar with **recursive collapsible sections**, grouped setting cards, and a bundled **`Default`** layout organized by SkyBlock activity across all installed mods.
+  - On wider screens, choose a section in the middle column to edit its settings on the right. Smaller screens keep the collapsible list.
   - Pick a mod from the **SkyHub** dropdown to browse its native categories. Press Tab to edit that mod’s HUDs, then Tab again to return.
   - Global multi-token fuzzy search across all indexed mods (e.g. `odin term`, `sh farm`, `sb solver`, `pwdr`) shows editable matches in relevance order. Press Escape to clear the search.
   - Inline live controls (boolean toggles, numeric sliders + step buttons, enum cyclers, inline string editing, color swatches, reset-to-default).
