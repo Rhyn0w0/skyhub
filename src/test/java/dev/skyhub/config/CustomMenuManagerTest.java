@@ -147,7 +147,10 @@ class CustomMenuManagerTest {
         failedMod.addAdapterError("BrokenAdapter failed (NoSuchMethodError)");
         failedMod.setAdapterStatus("BrokenAdapter (fallback)", AdapterHealth.FALLBACK_ONLY, "Adapter disabled safely");
 
-        var res = CustomMenuManager.evaluateFull(layout, all, List.of(healthySh, failedMod));
+        ModEntry fallbackOnlyMod = new ModEntry("btrbz", "BtrBz", "1.0");
+        fallbackOnlyMod.setAdapterStatus("ModMenu / Native", AdapterHealth.FALLBACK_ONLY, "Native screen");
+
+        var res = CustomMenuManager.evaluateFull(layout, all, List.of(healthySh, failedMod, fallbackOnlyMod));
 
         assertEquals(Set.of("so:pf:en"), res.hiddenSettingIds());
         assertEquals(List.of("skyhanni.dungeons.renamed_old_module"), res.stalePaths());
@@ -337,62 +340,5 @@ class CustomMenuManagerTest {
         assertEquals("party_finder", layout.explicitSections.get(0).id);
         assertEquals("Party Finder", layout.explicitSections.get(0).title);
         assertEquals(2, layout.explicitSections.get(0).items.size());
-    }
-
-    @Test
-    void starterMenuEmitsEachModulePathOnceEvenWhenSettingsClassifyDifferently() {
-        List<SettingEntry> all = List.of(
-            setting("sh:misc:1", "skyhanni", "SkyHanni", "Misc", "Helpers", "Dungeon Map Helper"),
-            setting("sh:misc:2", "skyhanni", "SkyHanni", "Misc", "Helpers", "Bazaar Price Helper"),
-            setting("sh:misc:3", "skyhanni", "SkyHanni", "Misc", "Helpers", "Dungeon Score Helper")
-        );
-
-        String generated = CustomMenuManager.buildStarterExplicitMenuJson("Pack", all);
-        int first = generated.indexOf("skyhanni.misc.helpers");
-        int last = generated.lastIndexOf("skyhanni.misc.helpers");
-        assertTrue(first > 0);
-        assertEquals(first, last);
-
-        CustomMenuLayout parsed = CustomMenuManager.parseLenient(generated);
-        var res = CustomMenuManager.evaluateFull(parsed, all, List.of());
-        assertFalse(res.hasWarnings());
-        assertTrue(res.stalePaths().isEmpty());
-    }
-
-    @Test
-    void skipsLegacyRuleBasedMenusOnUpgradeWithoutDeletingFile(@TempDir Path tempDir) throws Exception {
-        String legacyJson = """
-            {
-              "name": "Default By Feature",
-              "catchAllSectionId": "general",
-              "sections": [
-                {
-                  "id": "dungeons",
-                  "title": "Dungeons",
-                  "match": { "featureTypes": ["DUNGEONS"] }
-                }
-              ]
-            }
-            """;
-        Path legacyFile = tempDir.resolve("default-by-type.json");
-        Files.writeString(legacyFile, legacyJson);
-        Files.writeString(tempDir.resolve("new-pack.jsonc"), """
-            {
-              "name": "New Pack",
-              "Dungeons": [ "skyhanni.dungeon" ]
-            }
-            """);
-
-        assertTrue(CustomMenuManager.isLegacyRuleLayoutJson(legacyJson));
-        assertNull(CustomMenuManager.parseLenient(legacyJson));
-
-        CustomMenuManager mgr = CustomMenuManager.getInstance();
-        mgr.reloadFrom(tempDir);
-
-        // Legacy file is skipped (falls back to Default if previously selected) AND preserved on disk
-        assertTrue(Files.exists(legacyFile));
-        assertNull(mgr.findByFileName("default-by-type.json"));
-        assertEquals(1, mgr.menus().size());
-        assertNotNull(mgr.findByFileName("new-pack.jsonc"));
     }
 }

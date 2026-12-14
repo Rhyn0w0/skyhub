@@ -56,7 +56,6 @@ class MenuTreeDumperTest {
 
         assertTrue(Files.isRegularFile(res.textFile()));
         assertTrue(Files.isRegularFile(res.jsonFile()));
-        assertTrue(Files.isRegularFile(tempDir.resolve(MenuTreeDumper.STARTER_MENU_FILE)));
         assertEquals(2, res.totalMods());
         assertEquals(4, res.totalSettings());
         assertEquals(12, res.totalHuds());

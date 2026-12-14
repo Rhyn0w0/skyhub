@@ -1,6 +1,5 @@
 package dev.skyhub.ui;
 
-import dev.skyhub.model.FeatureCategory;
 import dev.skyhub.model.ModCatalog;
 import dev.skyhub.model.SettingEntry;
 
@@ -128,26 +127,10 @@ public final class SettingTreeBuilder {
     private SettingTreeBuilder() {}
 
     /**
-     * Builds top-level SectionNodes recursively from filtered settings.
-     *
-     * @param settings        matching settings
-     * @param includeModRoot  true when viewing By Type or global search (groups by Mod -> Category -> Subcategories),
-     *                        false when viewing a single selected Mod (groups by Category -> Subcategories)
-     * @param redundantPrefix optional sidebar category title to skip if duplicated as the first segment
-     */
-    public static List<SectionNode> buildTree(
-        List<SettingEntry> settings,
-        boolean includeModRoot,
-        FeatureCategory redundantPrefix
-    ) {
-        return buildTree(settings, includeModRoot, redundantPrefix != null ? redundantPrefix.displayName() : null, true);
-    }
-
-    /**
      * Builds top-level SectionNodes recursively from filtered settings, preserving native insertion order.
      *
      * @param settings        matching settings
-     * @param includeModRoot  true when viewing By Type or global search (groups by Mod -> Category -> Subcategories),
+     * @param includeModRoot  true for global search (groups by Mod -> Category -> Subcategories),
      *                        false when viewing a single selected Mod (groups by Category -> Subcategories)
      * @param redundantPrefix optional sidebar category title to skip if duplicated as the first segment
      */
@@ -155,15 +138,6 @@ public final class SettingTreeBuilder {
         List<SettingEntry> settings,
         boolean includeModRoot,
         String redundantPrefix
-    ) {
-        return buildTree(settings, includeModRoot, redundantPrefix, false);
-    }
-
-    private static List<SectionNode> buildTree(
-        List<SettingEntry> settings,
-        boolean includeModRoot,
-        String redundantPrefix,
-        boolean stripAmpersandParts
     ) {
         if (settings == null || settings.isEmpty()) {
             return List.of();
@@ -173,7 +147,7 @@ public final class SettingTreeBuilder {
         String skipLower = redundantPrefix != null ? redundantPrefix.trim().toLowerCase(Locale.ROOT) : "";
 
         for (SettingEntry entry : settings) {
-            List<String> segments = extractPathSegments(entry, includeModRoot, skipLower, stripAmpersandParts);
+            List<String> segments = extractPathSegments(entry, includeModRoot, skipLower);
             if (segments.isEmpty()) {
                 segments = List.of("General");
             }
@@ -219,8 +193,7 @@ public final class SettingTreeBuilder {
     private static List<String> extractPathSegments(
         SettingEntry entry,
         boolean includeModRoot,
-        String skipLower,
-        boolean stripAmpersandParts
+        String skipLower
     ) {
         List<String> out = new ArrayList<>(4);
         if (includeModRoot) {
@@ -228,7 +201,7 @@ public final class SettingTreeBuilder {
         }
 
         String cat = entry.category() != null ? entry.category().trim() : "";
-        if (!cat.isBlank() && !isRedundant(cat, skipLower, stripAmpersandParts) && !cat.equalsIgnoreCase(entry.modName())) {
+        if (!cat.isBlank() && !isRedundant(cat, skipLower) && !cat.equalsIgnoreCase(entry.modName())) {
             out.add(cat);
         }
 
@@ -239,9 +212,7 @@ public final class SettingTreeBuilder {
             for (String p : parts) {
                 String trimmed = p.trim();
                 if (trimmed.isBlank()) continue;
-                // Only strip & subparts when viewing By Type; in single-mod scoped views preserve distinct subsections like "Chat" under "Chat & Party"
-                if (stripAmpersandParts && isRedundant(trimmed, skipLower, true)) continue;
-                if (!stripAmpersandParts && !skipLower.isEmpty() && trimmed.equalsIgnoreCase(skipLower)) continue;
+                if (!skipLower.isEmpty() && trimmed.equalsIgnoreCase(skipLower)) continue;
                 if (!out.isEmpty() && out.getLast().equalsIgnoreCase(trimmed)) continue;
                 out.add(trimmed);
             }
@@ -249,23 +220,13 @@ public final class SettingTreeBuilder {
 
         // Ensure at least one section header exists
         if (out.isEmpty()) {
-            out.add((!cat.isBlank() && !isRedundant(cat, skipLower, stripAmpersandParts)) ? cat : "General");
+            out.add((!cat.isBlank() && !isRedundant(cat, skipLower)) ? cat : "General");
         }
         return out;
     }
 
-    private static boolean isRedundant(String segment, String skipLower, boolean stripAmpersandParts) {
-        if (skipLower.isEmpty()) return false;
-        String lower = segment.toLowerCase(Locale.ROOT);
-        if (lower.equals(skipLower)) return true;
-        if (stripAmpersandParts && skipLower.contains("&")) {
-            for (String part : skipLower.split("&")) {
-                if (lower.equals(part.trim())) {
-                    return true;
-                }
-            }
-        }
-        return false;
+    private static boolean isRedundant(String segment, String skipLower) {
+        return !skipLower.isEmpty() && segment.toLowerCase(Locale.ROOT).equals(skipLower);
     }
 
     private static int computeTotals(SectionNode node) {

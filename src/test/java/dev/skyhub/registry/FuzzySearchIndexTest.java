@@ -39,30 +39,30 @@ class FuzzySearchIndexTest {
             boolSetting("skyocean", "SkyOcean", "Fishing", "Sea Creature Tracker", "Tracks catches", true)
         );
 
-        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("odin term", null, false, true));
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("odin term", null, true));
         assertEquals(1, res.size());
         assertEquals("Terminal Solver", res.getFirst().name());
 
         // Short alias search ("sh farm")
-        var shRes = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("sh farm", null, false, true));
+        var shRes = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("sh farm", null, true));
         assertEquals(1, shRes.size());
         assertEquals("Farming Fortune Display", shRes.getFirst().name());
     }
 
     @Test
-    void supportsCurrentlyOnFilterAndModFilter() {
+    void supportsModFilter() {
         List<SettingEntry> entries = List.of(
             boolSetting("skyblocker", "Skyblocker", "Dungeons", "Livid Solver", "", false),
             boolSetting("skyblocker", "Skyblocker", "Dungeons", "Secret Waypoints", "", true),
             boolSetting("odin", "Odin", "Dungeons", "Terminal Solver", "", true)
         );
 
-        var onOnly = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", null, true, true));
-        assertEquals(2, onOnly.size());
+        var sbOnly = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", "skyblocker", true));
+        assertEquals(2, sbOnly.size());
 
-        var sbOnOnly = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", "skyblocker", true, true));
-        assertEquals(1, sbOnOnly.size());
-        assertEquals("Secret Waypoints", sbOnOnly.getFirst().name());
+        var sbQuery = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("secret", "skyblocker", true));
+        assertEquals(1, sbQuery.size());
+        assertEquals("Secret Waypoints", sbQuery.getFirst().name());
     }
 
     @Test
@@ -70,7 +70,7 @@ class FuzzySearchIndexTest {
         List<SettingEntry> entries = List.of(
             boolSetting("skyhanni", "SkyHanni", "Mining", "Powder Tracker", "Tracks gemstone powder", true)
         );
-        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("pwdr", null, false, true));
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("pwdr", null, true));
         assertEquals(1, res.size());
     }
 
@@ -80,7 +80,7 @@ class FuzzySearchIndexTest {
             boolSetting("feesh", "Feesh", "Economy", "Auction prices API", "Select auction API source", true),
             boolSetting("skyhanni", "SkyHanni", "Farming", "Medal Prices", "Shows Jacob auction medal value", true)
         );
-        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("auction prices api", null, false, true));
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("auction prices api", null, true));
         assertEquals(1, res.size());
         assertEquals("Auction prices API", res.getFirst().name());
     }

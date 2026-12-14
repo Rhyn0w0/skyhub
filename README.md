@@ -22,7 +22,7 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
 - **Custom JSONC Menu Layouts (`config/skyhub/menus/`) & [Live Web Editor](https://rhyn0w0.github.io/skyhub/)**
   - Drop custom `.json` / `.jsonc` menu files (with `//` comments & trailing commas supported) into `config/skyhub/menus/` and select them in `/skyhub settings` — hot-reloadable in-game via the Reload button or `/skyhub reload`.
   - Try the **[Interactive Menu Preview & Config Editor](https://rhyn0w0.github.io/skyhub/)** in your browser (also supports loading your own `/skyhub dump` `menu-tree.json`) to edit, validate, and download a ready-to-drop `.jsonc` menu file.
-  - Modules placed in `"Hidden"` are excluded from the main menu and default search; any unplaced modules, stale paths for installed mods, or failed/fallback adapters automatically appear in a **`Warnings`** tab.
+  - Modules placed in `"Hidden"` are excluded from the main menu and default search; any unplaced modules, stale paths for installed mods, or failed adapters automatically appear in a **`Warnings`** tab.
 - **No Duplicate Storage**
   - Every edit writes directly to the owning mod's live config object and invokes its native save hook so native menus and config pack backups (like PackCore) stay in sync.
 - **Drop-In Crash-Proof Adapter Isolation**
@@ -69,4 +69,4 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
 - `/skyhub hud` — Open Unified HUD Canvas
 - `/skyhub settings` — Open SkyHub's own mod settings (also via ModMenu)
 - `/skyhub reload` — Re-index all live mod registries & custom menus
-- `/skyhub dump` — Dump evaluated menu tree + starter `menu-starter.jsonc` to `config/skyhub/debug/`
+- `/skyhub dump` — Dump evaluated menu tree (`menu-tree.txt` & `menu-tree.json`) to `config/skyhub/debug/`

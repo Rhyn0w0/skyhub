@@ -34,7 +34,6 @@ import java.util.Set;
 public final class MenuTreeDumper {
     public static final String TEXT_FILE = "menu-tree.txt";
     public static final String JSON_FILE = "menu-tree.json";
-    public static final String STARTER_MENU_FILE = "menu-starter.jsonc";
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
@@ -149,10 +148,8 @@ public final class MenuTreeDumper {
 
         Path textPath = outputDir.resolve(TEXT_FILE);
         Path jsonPath = outputDir.resolve(JSON_FILE);
-        Path starterPath = outputDir.resolve(STARTER_MENU_FILE);
         Files.writeString(textPath, text, StandardCharsets.UTF_8);
         Files.writeString(jsonPath, GSON.toJson(jsonRoot) + "\n", StandardCharsets.UTF_8);
-        Files.writeString(starterPath, CustomMenuManager.buildStarterExplicitMenuJson("Custom Pack Menu", settings), StandardCharsets.UTF_8);
 
         SkyHubClient.LOGGER.info(
             "[SkyHub] Dumped config menu tree ({} settings, {} mods, {} Other, {} duplicate groups) to {}",

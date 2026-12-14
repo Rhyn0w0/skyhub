@@ -1,6 +1,5 @@
 package dev.skyhub.ui;
 
-import dev.skyhub.model.FeatureCategory;
 import dev.skyhub.model.SettingAccess;
 import dev.skyhub.model.SettingEntry;
 import dev.skyhub.model.SettingType;
@@ -39,7 +38,7 @@ class SettingTreeBuilderTest {
             setting("skyhanni", "SkyHanni", "Ashfang", "", "Freeze Cooldown")
         );
 
-        var roots = SettingTreeBuilder.buildTree(entries, true, FeatureCategory.CRIMSON_ISLE);
+        var roots = SettingTreeBuilder.buildTree(entries, true, "Crimson Isle");
         assertEquals(1, roots.size());
         assertEquals("SkyHanni", roots.getFirst().title());
         assertEquals(4, roots.getFirst().totalSettings());
@@ -68,7 +67,7 @@ class SettingTreeBuilderTest {
             setting("skyblocker", "Skyblocker", "Dungeons", "Solvers / Terminals", "Highlight")
         );
 
-        var roots = SettingTreeBuilder.buildTree(entries, true, FeatureCategory.DUNGEONS);
+        var roots = SettingTreeBuilder.buildTree(entries, true, "Dungeons");
         var expanded = SettingTreeBuilder.flatten(roots, Set.of(), true);
         // Should be Skyblocker -> Solvers -> Terminals -> Highlight (skipping redundant "Dungeons")
         List<String> headerTitles = expanded.stream()

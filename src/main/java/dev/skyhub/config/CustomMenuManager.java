@@ -1,7 +1,5 @@
 package dev.skyhub.config;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -53,7 +51,6 @@ public final class CustomMenuManager {
         0xFFEAB308, 0xFF6366F1, 0xFF38BDF8
     };
 
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final CustomMenuManager INSTANCE = new CustomMenuManager();
     private static volatile CustomMenuLayout cachedDefaultLayout = null;
 
@@ -154,13 +151,6 @@ public final class CustomMenuManager {
                 String fileName = file.getFileName().toString();
                 try {
                     String raw = Files.readString(file);
-                    if (isLegacyRuleLayoutJson(raw)) {
-                        SkyHubClient.LOGGER.warn(
-                            "[SkyHub] Skipping incompatible legacy menu '{}'. Delete it or migrate it to the new explicit module-path format (using bundled Default layout instead).",
-                            fileName
-                        );
-                        continue;
-                    }
                     CustomMenuLayout layout = parseLenient(raw);
                     if (layout != null && layout.hasContent()) {
                         menus.add(new LoadedMenu(fileName, layout));
@@ -187,40 +177,7 @@ public final class CustomMenuManager {
             return null;
         }
         JsonObject root = rootEl.getAsJsonObject();
-        if (isLegacyRuleLayout(root)) {
-            return null;
-        }
         return parseExplicitLayout(root);
-    }
-
-    public static boolean isLegacyRuleLayoutJson(String rawJson) {
-        if (rawJson == null || rawJson.isBlank()) return false;
-        try {
-            String sanitized = stripCommentsAndTrailingCommas(rawJson);
-            JsonReader reader = new JsonReader(new StringReader(sanitized));
-            reader.setStrictness(Strictness.LENIENT);
-            JsonElement rootEl = JsonParser.parseReader(reader);
-            return rootEl != null && rootEl.isJsonObject() && isLegacyRuleLayout(rootEl.getAsJsonObject());
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static boolean isLegacyRuleLayout(JsonObject root) {
-        if (!root.has("sections") || !root.get("sections").isJsonArray()) {
-            return false;
-        }
-        var arr = root.getAsJsonArray("sections");
-        if (arr.isEmpty()) {
-            return root.has("catchAllSectionId");
-        }
-        JsonElement first = arr.get(0);
-        if (!first.isJsonObject()) {
-            return false;
-        }
-        JsonObject obj = first.getAsJsonObject();
-        return obj.has("match") || obj.has("autoGroupByMod")
-            || (obj.has("id") && obj.has("title"));
     }
 
     private static CustomMenuLayout parseExplicitLayout(JsonObject root) {
@@ -530,73 +487,6 @@ public final class CustomMenuManager {
         } catch (IOException ignored) {
         }
         return "{\"name\": \"Default\"}\n";
-    }
-
-    /**
-     * Generates a ready-to-edit explicit menu JSONC file populated with all currently discovered
-     * module paths grouped by primary FeatureCategory (each module emitted once).
-     */
-    public static String buildStarterExplicitMenuJson(String menuName, List<SettingEntry> settings) {
-        Map<String, List<SettingEntry>> byModule = new LinkedHashMap<>();
-        for (SettingEntry s : settings) {
-            byModule.computeIfAbsent(s.modulePath(), k -> new ArrayList<>()).add(s);
-        }
-
-        Map<String, LinkedHashSet<String>> byCategory = new LinkedHashMap<>();
-        for (FeatureCategory cat : FeatureCategory.values()) {
-            byCategory.put(cat.displayName(), new LinkedHashSet<>());
-        }
-        for (Map.Entry<String, List<SettingEntry>> me : byModule.entrySet()) {
-            FeatureCategory primary = pickPrimaryCategory(me.getValue());
-            byCategory.computeIfAbsent(primary.displayName(), k -> new LinkedHashSet<>()).add(me.getKey());
-        }
-
-        StringBuilder sb = new StringBuilder(8192);
-        sb.append("// SkyHub Custom Pack Menu (lenient JSON: // comments & trailing commas supported)\n");
-        sb.append("// Drop this file into config/skyhub/menus/ and select it in /skyhub settings -> Menu.\n");
-        sb.append("// Syntax:\n");
-        sb.append("//   \"mod.category.module\"                    -> collapsible card with default name\n");
-        sb.append("//   \"mod.category.module.*\"                  -> unwrap settings inline (no card wrapper)\n");
-        sb.append("//   { \"Custom Name\": \"mod.category.module\" } -> collapsible card with custom label\n");
-        sb.append("//   { \"Subsection\": [ ... ] }                -> nested collapsible section (exact order)\n");
-        sb.append("//   \"Hidden\": [ \"mod.category.module\" ]      -> hide modules from SkyHub & search\n");
-        sb.append("{\n");
-        sb.append("  \"name\": ").append(GSON.toJson(menuName == null || menuName.isBlank() ? "Custom Pack Menu" : menuName)).append(",\n\n");
-
-        for (Map.Entry<String, LinkedHashSet<String>> entry : byCategory.entrySet()) {
-            if (entry.getValue().isEmpty()) continue;
-            sb.append("  ").append(GSON.toJson(entry.getKey())).append(": [\n");
-            for (String modPath : entry.getValue()) {
-                sb.append("    ").append(GSON.toJson(modPath)).append(",\n");
-            }
-            sb.append("  ],\n\n");
-        }
-
-        sb.append("  \"Hidden\": [\n");
-        sb.append("    // Add module paths here to hide redundant or pack-disabled features\n");
-        sb.append("  ]\n");
-        sb.append("}\n");
-        return sb.toString();
-    }
-
-    private static FeatureCategory pickPrimaryCategory(List<SettingEntry> moduleSettings) {
-        Map<FeatureCategory, Integer> counts = new LinkedHashMap<>();
-        for (SettingEntry s : moduleSettings) {
-            counts.merge(FeatureCategory.classify(s), 1, Integer::sum);
-        }
-        FeatureCategory best = FeatureCategory.GENERAL;
-        int bestCount = -1;
-        for (Map.Entry<FeatureCategory, Integer> e : counts.entrySet()) {
-            FeatureCategory cat = e.getKey();
-            int c = e.getValue();
-            boolean beatsCurrent = c > bestCount
-                || (c == bestCount && best == FeatureCategory.GENERAL && cat != FeatureCategory.GENERAL);
-            if (beatsCurrent) {
-                best = cat;
-                bestCount = c;
-            }
-        }
-        return best;
     }
 
     public static List<EvaluatedSection> evaluate(CustomMenuLayout layout, List<SettingEntry> scopedSettings) {
@@ -1121,18 +1011,6 @@ public final class CustomMenuManager {
                     null,
                     mod.hasNativeMenu() ? mod.modId() : null
                 ));
-            } else if (mod.health() == AdapterHealth.FALLBACK_ONLY
-                && mod.settingCount() == 0 && mod.hasNativeMenu()) {
-                notices.add(new SettingTreeBuilder.NoticeEntry(
-                    "adapter_fallback:" + mod.modId(),
-                    mod.displayName() + " \u2014 Fallback Only",
-                    "No deep config adapter loaded (" + mod.statusDetail() + ")",
-                    mod.shortLabel(),
-                    SkyHubTheme.ACCENT_AMBER,
-                    "Native Menu \u2197",
-                    null,
-                    mod.modId()
-                ));
             }
         }
         return notices;
@@ -1212,8 +1090,7 @@ public final class CustomMenuManager {
             if (globMatch(rawPattern, entry.settingPath())
                 || globMatch(rawPattern, entry.modulePath())
                 || globMatch(stripSeparatorsPreserveDotsAndStars(rawPattern), stripSeparatorsPreserveDotsAndStars(entry.settingPath()))
-                || globMatch(stripSeparatorsPreserveDotsAndStars(rawPattern), stripSeparatorsPreserveDotsAndStars(entry.modulePath()))
-                || globMatch(rawPattern, entry.id())) {
+                || globMatch(stripSeparatorsPreserveDotsAndStars(rawPattern), stripSeparatorsPreserveDotsAndStars(entry.modulePath()))) {
                 return computeWildcardSpecificity(rawPattern);
             }
             return -1;
@@ -1229,9 +1106,6 @@ public final class CustomMenuManager {
             return patSegs.length * 100;
         }
 
-        if (rawPattern.equalsIgnoreCase(entry.id())) {
-            return 10000;
-        }
         return -1;
     }
 

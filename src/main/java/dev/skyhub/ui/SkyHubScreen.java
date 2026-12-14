@@ -226,7 +226,7 @@ public final class SkyHubScreen extends Screen {
             }
 
             if (searching) {
-                filteredSettings = reg.search(new FuzzySearchIndex.FilterOptions(query, scopedModId, null, false, onlySkyBlock));
+                filteredSettings = reg.search(new FuzzySearchIndex.FilterOptions(query, scopedModId, onlySkyBlock));
                 sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, false, (String) null);
             } else {
                 List<SettingEntry> chosen = new ArrayList<>();
@@ -266,7 +266,7 @@ public final class SkyHubScreen extends Screen {
             }
 
             if (searching) {
-                List<SettingEntry> rawMatches = reg.search(new FuzzySearchIndex.FilterOptions(query, null, null, false, onlySkyBlock));
+                List<SettingEntry> rawMatches = reg.search(new FuzzySearchIndex.FilterOptions(query, null, onlySkyBlock));
                 if (!hiddenSettingIds.isEmpty()) {
                     filteredSettings = rawMatches.stream().filter(s -> !hiddenSettingIds.contains(s.id())).toList();
                 } else {
