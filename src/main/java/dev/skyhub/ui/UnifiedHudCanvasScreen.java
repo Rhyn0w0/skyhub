@@ -8,6 +8,7 @@ import dev.skyhub.registry.UnifiedRegistry;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
@@ -22,12 +23,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Phase 2 Core UI: Unified Drag-and-Drop HUD Canvas across SkyHanni, Skyblocker,
- * Odin, SkyOcean, CustomScoreboard, and Stella.
- * Features Mod, Feature-Type, and Visibility dropdown filters, corner drag-resizing,
- * Shift-to-bypass alignment snapping, and a hoverable Help (?) controls popover.
- */
 public final class UnifiedHudCanvasScreen extends Screen {
     private static final int SNAP_THRESHOLD_PX = 5;
     private static final int TOOLBAR_H = 30;
@@ -62,9 +57,11 @@ public final class UnifiedHudCanvasScreen extends Screen {
         String label,
         int count,
         int accentColor
-    ) {}
+    ) {
+    }
 
     private static final String[][] HELP_ROWS = {
+        { "Type to search", "Enter to select" },
         { "Drag widget",   "Move position" },
         { "Drag corners",  "Resize scale" },
         { "Arrow keys",    "Nudge 1px (Shift: 5px)" },
@@ -85,6 +82,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
     private double dropdownScroll = 0;
 
     private HudWidget selectedWidget = null;
+    private boolean dragFromList;
     private HudWidget draggingWidget = null;
     private int dragOffsetX = 0;
     private int dragOffsetY = 0;
@@ -95,6 +93,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
     private List<HudSnapEngine.SnapGuide> activeGuides = List.of();
 
     private List<HudWidget> visibleWidgets = List.of();
+    private final List<HudWidget> previews = new ArrayList<>();
     private List<DropdownItem> modDropdownItems = List.of();
     private List<DropdownItem> typeDropdownItems = List.of();
     private List<DropdownItem> visibilityDropdownItems = List.of();
@@ -103,6 +102,16 @@ public final class UnifiedHudCanvasScreen extends Screen {
     private long toastUntil = 0L;
 
     // Toolbar button positions
+    private static final int FOOTER = 38;
+    private static final int ROW = 26;
+    private static final int LIST_TOP = TOOLBAR_H + 32;
+    private int sidebar;
+    private HudViewport view;
+    private String widgetQuery = "";
+    private List<HudWidget> widgetMatches = List.of();
+    private int listScroll;
+    private boolean searching;
+    private boolean expanded;
     private int backBtnX, backBtnW;
     private int modDropX, modDropW;
     private int typeDropX, typeDropW;
@@ -111,7 +120,12 @@ public final class UnifiedHudCanvasScreen extends Screen {
     private int doneBtnX, doneBtnW;
 
     public UnifiedHudCanvasScreen(Screen returnScreen) {
+        this(returnScreen, null);
+    }
+
+    UnifiedHudCanvasScreen(Screen returnScreen, String initialModId) {
         super(Component.translatable("skyhub.hud.title"));
+        this.filterModId = initialModId;
         this.returnScreen = returnScreen;
         this.snapEnabled = SkyHubConfig.get().hudSnappingDefault();
     }
@@ -120,6 +134,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
     protected void init() {
         UnifiedRegistry.getInstance().ensureInitialized();
         rebuildVisibleWidgets();
+        clampDropdownScroll();
     }
 
     private boolean matchesVisibility(HudWidget w, VisibilityFilter filter) {
@@ -213,37 +228,87 @@ public final class UnifiedHudCanvasScreen extends Screen {
             new DropdownItem(null, null, VisibilityFilter.DISABLED, VisibilityFilter.DISABLED.label(), visDisabledCount, VisibilityFilter.DISABLED.accentColor())
         );
 
+        previews.clear();
+        filtered.sort(Comparator.comparing((HudWidget w) -> !cfg.isModFavorite(w.modId()))
+            .thenComparingInt(w -> ModCatalog.sortPriority(w.modId()))
+            .thenComparing(HudWidget::modName)
+            .thenComparing(HudWidget::name, String.CASE_INSENSITIVE_ORDER));
         visibleWidgets = filtered;
-        if (selectedWidget != null && !visibleWidgets.contains(selectedWidget)) {
-            selectedWidget = null;
-        }
+        filterWidgetList();
 
         computeToolbarLayout();
     }
 
+    private void selectWidget(HudWidget widget) {
+        selectedWidget = widget;
+        searching = false;
+        int y = widgetMatches.indexOf(widget) * ROW;
+        listScroll = Math.max(y + ROW - listHeight(), Math.min(listScroll, y));
+    }
+
+    private int listHeight() {
+        return height - FOOTER - LIST_TOP;
+    }
+
+    private void filterWidgetList() {
+        String query = widgetQuery.strip().toLowerCase(Locale.ROOT);
+        widgetMatches = query.isEmpty() ? visibleWidgets : visibleWidgets.stream()
+            .filter(w -> (w.modId() + " " + w.modName() + " " + w.name() + " " + w.category()).toLowerCase(Locale.ROOT).contains(query))
+            .sorted(Comparator.comparing(w -> !w.name().toLowerCase(Locale.ROOT).startsWith(query)))
+            .toList();
+        listScroll = 0;
+        if (selectedWidget != null) {
+            if (widgetMatches.contains(selectedWidget)) selectWidget(selectedWidget);
+            else selectedWidget = null;
+        }
+    }
+
+    private void renderLibrary(GuiGraphicsExtractor g, int mx, int my) {
+        g.fill(0, TOOLBAR_H, sidebar, height - FOOTER, SkyHubTheme.SIDEBAR_BG);
+        g.verticalLine(sidebar, TOOLBAR_H, height - FOOTER, SkyHubTheme.BORDER_SUBTLE);
+        SkyHubTheme.drawBox(g, 6, TOOLBAR_H + 6, sidebar - 12, 20, SkyHubTheme.INPUT_BG,
+            searching ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.BORDER_SUBTLE);
+        String count = widgetQuery.isEmpty() ? String.valueOf(widgetMatches.size()) : "x";
+        String query = widgetQuery.isEmpty() ? "Find HUD..." : widgetQuery + (searching ? "_" : "");
+        g.text(font, SkyHubTheme.truncate(font, query, sidebar - 32 - font.width(count)), 12, TOOLBAR_H + 12, SkyHubTheme.TEXT_SECONDARY, false);
+        g.text(font, count, sidebar - 12 - font.width(count), TOOLBAR_H + 12, SkyHubTheme.ACCENT_CYAN, false);
+        g.enableScissor(0, LIST_TOP, sidebar, height - FOOTER);
+        if (widgetMatches.isEmpty()) g.centeredText(font, "No matches", sidebar / 2, LIST_TOP + 10, SkyHubTheme.TEXT_MUTED);
+        for (int i = listScroll / ROW; i < widgetMatches.size(); i++) {
+            int y = LIST_TOP + i * ROW - listScroll;
+            if (y >= height - FOOTER) break;
+            HudWidget w = widgetMatches.get(i);
+            boolean hover = mx < sidebar && my >= Math.max(y, LIST_TOP) && my < y + ROW && openDropdown == OpenDropdown.NONE;
+            if (hover || w == selectedWidget) {
+                g.fill(4, y, sidebar - 5, y + ROW - 1, w == selectedWidget ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_HOVER);
+            }
+            if (hover && font.width(w.name()) > sidebar - 22 && draggingWidget == null) {
+                g.setComponentTooltipForNextFrame(font, List.of(Component.literal(w.name())), mx, my);
+            }
+            g.fill(7, y + 5, 9, y + ROW - 5, w.modAccentColor());
+            g.text(font, SkyHubTheme.truncate(font, w.name(), sidebar - 22), 14, y + 3, SkyHubTheme.TEXT_PRIMARY, false);
+            String detail = w.modName() + (w.isEnabled() ? "" : "  ·  Off");
+            g.text(font, SkyHubTheme.truncate(font, detail, sidebar - 22), 14, y + 14, SkyHubTheme.TEXT_MUTED, false);
+        }
+        g.disableScissor();
+        SkyHubTheme.drawScrollThumb(g, sidebar - 3, LIST_TOP, listHeight(), widgetMatches.size() * ROW, listScroll);
+    }
+
     private void computeToolbarLayout() {
-        int x = 8;
-        backBtnX = x;
-        backBtnW = 56;
-        x += backBtnW + 6;
-
-        int right = width - 8;
-        doneBtnW = 46;
-        doneBtnX = right - doneBtnW;
-
+        backBtnX = 5;
+        backBtnW = width < 390 ? 30 : 44;
+        doneBtnW = 36;
+        doneBtnX = width - 5 - doneBtnW;
         helpBtnSize = 20;
-        helpBtnX = doneBtnX - 5 - helpBtnSize;
-
-        int avail = Math.max(210, helpBtnX - x - 10);
-        visDropW = Math.min(92, Math.max(72, avail / 4));
-        int rem = Math.max(120, avail - visDropW - 12);
-        int each = Math.min(134, Math.max(74, rem / 2));
-
-        modDropX = x;
-        modDropW = each;
-        typeDropX = modDropX + modDropW + 6;
-        typeDropW = each;
-        visDropX = typeDropX + typeDropW + 6;
+        helpBtnX = doneBtnX - 4 - helpBtnSize;
+        modDropX = backBtnX + backBtnW + 4;
+        sidebar = expanded ? 0 : Math.clamp(width / 4, 108, 222);
+        view = HudViewport.fit(width, height, sidebar, TOOLBAR_H, FOOTER);
+        int available = helpBtnX - modDropX - 16;
+        visDropW = Math.min(80, available / 4);
+        modDropW = typeDropW = Math.min(134, (available - visDropW - 48) / 2);
+        typeDropX = modDropX + modDropW + 4;
+        visDropX = typeDropX + typeDropW + 4;
     }
 
     private void showToast(String msg) {
@@ -279,14 +344,18 @@ public final class UnifiedHudCanvasScreen extends Screen {
         return Math.max(openDropdown == OpenDropdown.VISIBILITY ? 124 : 152, base);
     }
 
+    private int dropdownTop() {
+        return TOOLBAR_H + 2;
+    }
+
     private int activeDropdownHeight() {
-        int rows = Math.min(DROPDOWN_MAX_VISIBLE, activeDropdownItems().size());
+        int rows = Math.min(Math.min(DROPDOWN_MAX_VISIBLE, (height - dropdownTop() - 10) / DROPDOWN_ROW_H), activeDropdownItems().size());
         return Math.max(DROPDOWN_ROW_H, rows * DROPDOWN_ROW_H + 6);
     }
 
     private void clampDropdownScroll() {
         int totalH = activeDropdownItems().size() * DROPDOWN_ROW_H;
-        int viewH = DROPDOWN_MAX_VISIBLE * DROPDOWN_ROW_H;
+        int viewH = activeDropdownHeight() - 6;
         int max = Math.max(0, totalH - viewH);
         dropdownScroll = Math.max(0, Math.min(max, dropdownScroll));
     }
@@ -306,38 +375,51 @@ public final class UnifiedHudCanvasScreen extends Screen {
         computeToolbarLayout();
         extractBackground(g, mouseX, mouseY, partialTick);
 
-        // Subtle alignment centerlines
-        g.verticalLine(width / 2, TOOLBAR_H, height, 0x22FFFFFF);
-        g.horizontalLine(0, width, height / 2, 0x22FFFFFF);
-
-        // Active snap guides when dragging
-        for (HudSnapEngine.SnapGuide guide : activeGuides) {
-            int color = guide.isCenterGuide() ? SkyHubTheme.GUIDE_CENTER : SkyHubTheme.GUIDE_EDGE;
-            if (guide.vertical()) {
-                g.verticalLine(guide.position(), TOOLBAR_H, height, color);
-            } else {
-                g.horizontalLine(0, width, guide.position(), color);
-            }
+        g.fill(0, 0, width, height, 0xAD070E1C);
+        if (!expanded) renderLibrary(g, mouseX, mouseY);
+        int cx = (int) view.x(mouseX);
+        int cy = (int) view.y(mouseY);
+        g.enableScissor(view.left() - 5, view.top() - 5, view.left() + Math.round(width * view.scale()) + 5,
+            view.top() + Math.round(height * view.scale()) + 5);
+        g.pose().pushMatrix();
+        g.pose().translate(view.left(), view.top()).scale(view.scale());
+        SkyHubTheme.drawBox(g, -1, -1, width + 2, height + 2, 0x70071324, SkyHubTheme.BORDER_SUBTLE);
+        for (int x = width / 2 % 20; x < width; x += 20) {
+            for (int y = height / 2 % 20; y < height; y += 20) g.fill(x, y, x + 2, y + 2, 0x38416286);
         }
-
-        // Render HUD widget boxes
-        if (visibleWidgets.isEmpty()) {
-            g.centeredText(font, "No HUD widgets matched the current filters.", width / 2, height / 2 - 8, SkyHubTheme.TEXT_PRIMARY);
-            g.centeredText(font, "Try changing the Mod, Type, or Visibility dropdowns.", width / 2, height / 2 + 8, SkyHubTheme.TEXT_SECONDARY);
-        } else {
-            for (HudWidget w : visibleWidgets) {
-                if (w == selectedWidget) continue;
-                renderWidgetBox(g, w, false, openDropdown == OpenDropdown.NONE && isOverWidget(w, mouseX, mouseY), mouseX, mouseY);
-            }
-            if (selectedWidget != null) {
-                renderWidgetBox(g, selectedWidget, true, openDropdown == OpenDropdown.NONE && isOverWidget(selectedWidget, mouseX, mouseY), mouseX, mouseY);
-            }
+        g.verticalLine(width / 2, 0, height, 0x4455809E);
+        g.horizontalLine(0, width, height / 2, 0x4455809E);
+        previews.clear();
+        HudPreviewLayout layout = new HudPreviewLayout();
+        if (selectedWidget != null) layout.reserve(bounds(selectedWidget));
+        for (HudWidget w : widgetMatches) {
+            if (w == selectedWidget || (!w.isEnabled() && visibilityFilter == VisibilityFilter.ALL && widgetQuery.isBlank())) continue;
+            var box = bounds(w);
+            if ((widgetMatches.size() == 1 || (box.width() <= width / 2 && box.height() <= height / 2)) && layout.reserve(box)) previews.add(w);
+        }
+        HudWidget hover = openDropdown == OpenDropdown.NONE ? findWidgetAt(cx, cy) : null;
+        for (HudWidget w : previews) renderWidgetBox(g, w, false, w == hover, cx, cy);
+        if (selectedWidget != null) {
+            g.fill(0, 0, width, height, 0x7507101D);
+            renderWidgetBox(g, selectedWidget, true, selectedWidget == hover, cx, cy);
+        }
+        for (var guide : activeGuides) {
+            int color = guide.isCenterGuide() ? SkyHubTheme.GUIDE_CENTER : SkyHubTheme.GUIDE_EDGE;
+            if (guide.vertical()) g.verticalLine(guide.position(), 0, height, color);
+            else g.horizontalLine(0, width, guide.position(), color);
+        }
+        g.pose().popMatrix();
+        g.disableScissor();
+        g.fill(0, height - FOOTER, width, height, SkyHubTheme.PANEL_BG);
+        if (selectedWidget == null) {
+            String hint = widgetMatches.isEmpty() ? "Clear the search or change filters"
+                : expanded ? "Drag a preview or type to find a HUD" : "Drag a HUD from the list or move a preview";
+            g.centeredText(font, hint, width / 2, height - 24, SkyHubTheme.TEXT_SECONDARY);
         }
 
         // Top floating toolbar
         renderToolbar(g, mouseX, mouseY);
 
-        // Bottom inspector pill ONLY when a widget is selected (bottom help bar moved to ? button)
         if (selectedWidget != null) {
             renderSelectedInspector(g, selectedWidget, mouseX, mouseY);
         }
@@ -364,12 +446,13 @@ public final class UnifiedHudCanvasScreen extends Screen {
 
         boolean enabled = w.isEnabled();
         int accent = w.modAccentColor();
-        int fill = enabled
-            ? SkyHubTheme.withAlpha(accent, selected ? 0x48 : (hovered ? 0x36 : 0x22))
-            : 0x4410141D;
-        int border = selected ? 0xFFFFFFFF : (hovered ? accent : SkyHubTheme.withAlpha(accent, enabled ? 0xCC : 0x55));
-
+        boolean focused = selected || hovered;
+        boolean oversized = bw > width / 2 && bh > height / 2;
+        int fill = oversized ? 0x150D1B2D : focused ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.SIDEBAR_BG;
+        int border = selected ? SkyHubTheme.ACCENT_AMBER : hovered ? SkyHubTheme.ACCENT_CYAN
+            : enabled ? SkyHubTheme.BORDER_SUBTLE : SkyHubTheme.BORDER_MUTED;
         SkyHubTheme.drawBox(g, x, y, bw, bh, fill, border);
+        if (bw > 4 && bh > 4) g.fill(x + 1, y + 1, x + 3, y + bh - 1, enabled ? accent : SkyHubTheme.TEXT_MUTED);
         if (selected && w.canScale()) {
             HudSnapEngine.ResizeCorner hoveredCorner = openDropdown == OpenDropdown.NONE
                 ? hitTestCornerHandle(w, mouseX, mouseY)
@@ -380,42 +463,45 @@ public final class UnifiedHudCanvasScreen extends Screen {
             drawCornerHandle(g, x + bw, y + bh, accent, hoveredCorner == HudSnapEngine.ResizeCorner.SE || resizeCorner == HudSnapEngine.ResizeCorner.SE);
         }
 
-        String tag = ModCatalog.shortLabel(w.modId(), w.modName());
-        String label = SkyHubTheme.truncate(font, "[" + tag + "] " + w.name(), Math.max(24, bw - 8));
-        g.text(font, label, x + 4, y + 4, enabled ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.TEXT_MUTED, true);
-
-        if (bh >= 26) {
-            String coords = String.format(Locale.ROOT, "(%d, %d) %.2fx%s",
-                w.getX(), w.getY(), w.getScale(), enabled ? "" : " OFF");
-            g.text(font, SkyHubTheme.truncate(font, coords, Math.max(24, bw - 8)),
-                x + 4, y + 15, SkyHubTheme.TEXT_SECONDARY, false);
+        if (bh >= 11 && bw > 16 && !oversized) {
+            String label = w.name().replace(" — Position", "");
+            int color = focused || enabled ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.TEXT_MUTED;
+            g.text(font, SkyHubTheme.truncate(font, label, bw - 10), x + 6, y + (bh - 8) / 2, color, false);
         }
     }
 
     private void renderToolbar(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        g.fill(0, 0, width, TOOLBAR_H, 0xE80C1018);
+        g.fill(0, 0, width, TOOLBAR_H, SkyHubTheme.SIDEBAR_BG);
         g.horizontalLine(0, width, TOOLBAR_H, SkyHubTheme.BORDER_SUBTLE);
 
         int py = 5;
-        SkyHubTheme.drawPill(g, font, backBtnX, py, backBtnW, 20, "\u2190 Hub",
-            SkyHubTheme.CARD_BG, SkyHubTheme.BORDER_SUBTLE, SkyHubTheme.TEXT_PRIMARY);
+        boolean backHovered = mouseY <= TOOLBAR_H && mouseX >= backBtnX && mouseX <= backBtnX + backBtnW;
+        boolean doneHovered = mouseY <= TOOLBAR_H && mouseX >= doneBtnX && mouseX <= doneBtnX + doneBtnW;
+        SkyHubTheme.drawPill(g, font, backBtnX, py, backBtnW, 20, width < 390 ? "Hub" : "\u2190 Hub",
+            backHovered ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_BG, backHovered ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.BORDER_SUBTLE, SkyHubTheme.TEXT_PRIMARY);
 
         // Mod Dropdown
-        String modLabel = filterModId == null ? "Mod: All" : "Mod: " + resolveModName(filterModId);
+        String modLabel = filterModId == null ? (modDropW < 66 ? "Mods" : "All mods") : resolveModName(filterModId);
         int modAccent = filterModId == null ? SkyHubTheme.ACCENT_CYAN : ModCatalog.accentColor(filterModId);
         boolean modActive = filterModId != null || openDropdown == OpenDropdown.MOD;
         renderDropdownButton(g, modDropX, py, modDropW, 20, modLabel, modAccent, modActive, openDropdown == OpenDropdown.MOD);
 
         // Type Dropdown
-        String typeLabel = filterType == null ? "Type: All" : "Type: " + filterType.displayName();
+        String typeLabel = filterType == null ? (typeDropW < 69 ? "Types" : "All types") : filterType.displayName();
         int typeAccent = filterType == null ? SkyHubTheme.ACCENT_CYAN : filterType.accentColor();
         boolean typeActive = filterType != null || openDropdown == OpenDropdown.TYPE;
         renderDropdownButton(g, typeDropX, py, typeDropW, 20, typeLabel, typeAccent, typeActive, openDropdown == OpenDropdown.TYPE);
 
         // Visibility Dropdown (All HUDs / Active / Hidden)
         boolean visActive = visibilityFilter != VisibilityFilter.ALL || openDropdown == OpenDropdown.VISIBILITY;
-        renderDropdownButton(g, visDropX, py, visDropW, 20, visibilityFilter.label(),
+        renderDropdownButton(g, visDropX, py, visDropW, 20,
+            visDropW < 65 && visibilityFilter == VisibilityFilter.ALL ? "All" : visibilityFilter.label(),
             visibilityFilter.accentColor(), visActive, openDropdown == OpenDropdown.VISIBILITY);
+
+        int listX = visDropX + visDropW + 4;
+        SkyHubTheme.drawPill(g, font, listX, py, Math.min(86, helpBtnX - listX - 4), 20,
+            width < 470 ? (expanded ? "List" : "Expand") : (expanded ? "Show list" : "Hide list"),
+            SkyHubTheme.CARD_SELECTED, SkyHubTheme.BORDER_SUBTLE, SkyHubTheme.ACCENT_CYAN);
 
         // Square Help (?) Button
         boolean helpHov = isHelpHovered(mouseX, mouseY);
@@ -426,7 +512,8 @@ public final class UnifiedHudCanvasScreen extends Screen {
 
         // Done Button
         SkyHubTheme.drawPill(g, font, doneBtnX, py, doneBtnW, 20, "Done",
-            SkyHubTheme.ACCENT_GREEN_BG, SkyHubTheme.ACCENT_GREEN, SkyHubTheme.ACCENT_GREEN);
+            doneHovered ? SkyHubTheme.ACCENT_GREEN : SkyHubTheme.ACCENT_GREEN_BG, SkyHubTheme.ACCENT_GREEN,
+            doneHovered ? SkyHubTheme.SIDEBAR_BG : SkyHubTheme.ACCENT_GREEN);
     }
 
     private void renderHelpPopover(GuiGraphicsExtractor g) {
@@ -441,7 +528,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         int px = Math.max(8, Math.min(width - popW - 8, helpBtnX + helpBtnSize - popW));
         int py = TOOLBAR_H + 4;
 
-        SkyHubTheme.drawBox(g, px, py, popW, popH, 0xF80D121B, SkyHubTheme.ACCENT_CYAN);
+        SkyHubTheme.drawBox(g, px, py, popW, popH, SkyHubTheme.PANEL_BG, SkyHubTheme.ACCENT_CYAN);
         g.text(font, "HUD Canvas Controls", px + pad, py + 6, SkyHubTheme.TEXT_PRIMARY, true);
         g.horizontalLine(px + 6, px + popW - 6, py + headerH - 1, SkyHubTheme.BORDER_SUBTLE);
 
@@ -471,17 +558,18 @@ public final class UnifiedHudCanvasScreen extends Screen {
 
         String trimmed = SkyHubTheme.truncate(font, label, Math.max(24, w - 20));
         g.text(font, trimmed, x + 6, y + 6, active ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.TEXT_SECONDARY, false);
-        SkyHubTheme.drawChevron(g, x + w - 12, y + 7, open, active ? accent : SkyHubTheme.TEXT_MUTED);
+        SkyHubTheme.drawChevron(g, x + w - 12, y + 7, true, active ? accent : SkyHubTheme.TEXT_MUTED);
     }
 
     private void renderDropdownMenu(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         List<DropdownItem> items = activeDropdownItems();
         int dx = Math.min(activeDropdownX(), Math.max(8, width - activeDropdownW() - 8));
-        int dy = TOOLBAR_H + 2;
+        int dy = dropdownTop();
         int dw = activeDropdownW();
         int dh = activeDropdownHeight();
 
-        SkyHubTheme.drawBox(g, dx, dy, dw, dh, 0xF80D121B, SkyHubTheme.BORDER_ACTIVE);
+        SkyHubTheme.drawBox(g, dx, dy, dw, dh, SkyHubTheme.PANEL_BG, SkyHubTheme.BORDER_ACTIVE);
+        if (items.isEmpty()) g.text(font, "No matches", dx + 6, dy + 6, SkyHubTheme.TEXT_MUTED, false);
         g.enableScissor(dx + 1, dy + 3, dx + dw - 1, dy + dh - 3);
 
         int y = dy + 3 - (int) dropdownScroll;
@@ -512,6 +600,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         }
 
         g.disableScissor();
+        SkyHubTheme.drawScrollThumb(g, dx + dw - 4, dy + 3, dh - 6, items.size() * DROPDOWN_ROW_H, dropdownScroll);
     }
 
     private boolean isDropdownItemSelected(DropdownItem item) {
@@ -532,15 +621,15 @@ public final class UnifiedHudCanvasScreen extends Screen {
     }
 
     private void renderSelectedInspector(GuiGraphicsExtractor g, HudWidget w, int mouseX, int mouseY) {
-        int barW = Math.min(460, width - 20);
+        int barW = Math.min(620, width - 20);
         int barH = 28;
         int bx = (width - barW) / 2;
-        int by = height - barH - 8;
+        int by = inspectorY();
 
-        SkyHubTheme.drawBox(g, bx, by, barW, barH, 0xEE10141D, w.modAccentColor());
+        SkyHubTheme.drawBox(g, bx, by, barW, barH, SkyHubTheme.PANEL_BG, w.modAccentColor());
 
-        String info = String.format(Locale.ROOT, "%s \u00B7 %s  (%d, %d)  %.2fx",
-            w.modName(), w.name(), w.getX(), w.getY(), w.getScale());
+        String info = w.modName() + "  /  " + w.name() + (w.isEnabled() ? "" : "  ·  Off");
+        String position = String.format(Locale.ROOT, "X %d   Y %d    %.2fx", w.getX(), w.getY(), w.getScale());
         int right = bx + barW - 6;
 
         if (w.canReset()) {
@@ -568,7 +657,9 @@ public final class UnifiedHudCanvasScreen extends Screen {
         }
 
         g.text(font, SkyHubTheme.truncate(font, info, Math.max(60, right - bx - 12)),
-            bx + 8, by + 10, SkyHubTheme.TEXT_PRIMARY, false);
+            bx + 8, by + 4, SkyHubTheme.TEXT_PRIMARY, false);
+        g.text(font, SkyHubTheme.truncate(font, position, right - bx - 12),
+            bx + 8, by + 16, SkyHubTheme.TEXT_SECONDARY, false);
     }
 
     @Override
@@ -580,7 +671,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         // 0. Open dropdown click / dismiss
         if (openDropdown != OpenDropdown.NONE) {
             int dx = Math.min(activeDropdownX(), Math.max(8, width - activeDropdownW() - 8));
-            int dy = TOOLBAR_H + 2;
+            int dy = dropdownTop();
             int dw = activeDropdownW();
             int dh = activeDropdownHeight();
             if (mx >= dx && mx <= dx + dw && my >= dy && my <= dy + dh) {
@@ -615,7 +706,14 @@ public final class UnifiedHudCanvasScreen extends Screen {
             if (mx >= backBtnX && mx <= backBtnX + backBtnW) {
                 openDropdown = OpenDropdown.NONE;
                 saveAllDirty();
-                minecraft.gui.setScreen(returnScreen != null ? returnScreen : new SkyHubScreen(null));
+                minecraft.gui.setScreen(returnScreen instanceof SkyHubScreen ? returnScreen : new SkyHubScreen(returnScreen));
+                return true;
+            }
+            int listX = visDropX + visDropW + 4;
+            if (mx >= listX && mx < Math.min(listX + 86, helpBtnX - 4)) {
+                expanded = !expanded;
+                computeToolbarLayout();
+                openDropdown = OpenDropdown.NONE;
                 return true;
             }
             if (mx >= modDropX && mx <= modDropX + modDropW) {
@@ -641,47 +739,67 @@ public final class UnifiedHudCanvasScreen extends Screen {
             return true;
         }
 
-        // 2. Bottom selected widget inspector buttons
-        if (selectedWidget != null) {
-            int barW = Math.min(460, width - 20);
-            int barH = 28;
-            int bx = (width - barW) / 2;
-            int by = height - barH - 8;
-            if (mx >= bx && mx <= bx + barW && my >= by && my <= by + barH) {
-                int right = bx + barW - 6;
-                if (selectedWidget.canReset()) {
-                    int rw = 42;
-                    if (mx >= right - rw && mx <= right) {
-                        selectedWidget.reset();
-                        showToast("Reset " + selectedWidget.name());
-                        return true;
-                    }
-                    right -= (rw + 4);
+        searching = false;
+        if (mx < sidebar && my < height - FOOTER) {
+            if (my < LIST_TOP) {
+                searching = true;
+                if (mx >= sidebar - 24) {
+                    widgetQuery = "";
+                    filterWidgetList();
                 }
-                if (selectedWidget.canToggle()) {
-                    int tw = 44;
-                    if (mx >= right - tw && mx <= right) {
-                        selectedWidget.setEnabled(!selectedWidget.isEnabled());
-                        rebuildVisibleWidgets();
-                        return true;
-                    }
-                    right -= (tw + 4);
-                }
-                if (selectedWidget.canScale()) {
-                    if (mx >= right - 18 && mx <= right) {
-                        selectedWidget.setScale(selectedWidget.getScale() + 0.1);
-                        return true;
-                    }
-                    right -= 21;
-                    if (mx >= right - 18 && mx <= right) {
-                        selectedWidget.setScale(selectedWidget.getScale() - 0.1);
-                        return true;
+            } else {
+                int index = ((int) my - LIST_TOP + listScroll) / ROW;
+                if (index < widgetMatches.size()) {
+                    selectWidget(widgetMatches.get(index));
+                    if (button == 0) {
+                        draggingWidget = selectedWidget;
+                        dragFromList = true;
+                        dragOffsetX = selectedWidget.getScaledWidth() / 2;
+                        dragOffsetY = selectedWidget.getScaledHeight() / 2;
                     }
                 }
-                return true;
             }
+            return true;
+        }
+        if (overInspector(mx, my)) {
+            int barW = Math.min(620, width - 20);
+            int bx = (width - barW) / 2;
+            int right = bx + barW - 6;
+            if (selectedWidget.canReset()) {
+                int rw = 42;
+                if (mx >= right - rw && mx <= right) {
+                    selectedWidget.reset();
+                    showToast("Reset " + selectedWidget.name());
+                    return true;
+                }
+                right -= (rw + 4);
+            }
+            if (selectedWidget.canToggle()) {
+                int tw = 44;
+                if (mx >= right - tw && mx <= right) {
+                    selectedWidget.setEnabled(!selectedWidget.isEnabled());
+                    rebuildVisibleWidgets();
+                    return true;
+                }
+                right -= (tw + 4);
+            }
+            if (selectedWidget.canScale()) {
+                if (mx >= right - 18 && mx <= right) {
+                    selectedWidget.setScale(selectedWidget.getScale() + 0.1);
+                    return true;
+                }
+                right -= 21;
+                if (mx >= right - 18 && mx <= right) {
+                    selectedWidget.setScale(selectedWidget.getScale() - 0.1);
+                    return true;
+                }
+            }
+            return true;
         }
 
+        if (my >= height - FOOTER) return true;
+        mx = view.x(mx);
+        my = view.y(my);
         // 3. Corner resize handles FIRST (before body drag)
         if (button == 0 && selectedWidget != null && selectedWidget.canScale()) {
             HudSnapEngine.ResizeCorner corner = hitTestCornerHandle(selectedWidget, mx, my);
@@ -704,7 +822,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         // 4. Hit-test widgets
         HudWidget hit = findWidgetAt(mx, my);
         if (hit != null) {
-            selectedWidget = hit;
+            selectWidget(hit);
             if (button == 1 && hit.canToggle()) {
                 hit.setEnabled(!hit.isEnabled());
                 showToast(hit.name() + ": " + (hit.isEnabled() ? "ON" : "OFF"));
@@ -730,11 +848,11 @@ public final class UnifiedHudCanvasScreen extends Screen {
                 resizeCorner,
                 resizeAnchorX,
                 resizeAnchorY,
-                event.x(),
-                event.y(),
+                view.x(event.x()),
+                view.y(event.y()),
                 resizingWidget.getWidth(),
                 resizingWidget.getHeight(),
-                TOOLBAR_H + 2,
+                0,
                 width,
                 height
             );
@@ -744,14 +862,18 @@ public final class UnifiedHudCanvasScreen extends Screen {
         }
         if (draggingWidget == null) return false;
 
-        int rawX = (int) Math.round(event.x()) - dragOffsetX;
-        int rawY = (int) Math.round(event.y()) - dragOffsetY;
+        if (dragFromList) {
+            if (event.x() < view.left() || view.y(event.y()) < 0 || view.y(event.y()) > height) return true;
+            dragFromList = false;
+        }
+        int rawX = (int) Math.round(view.x(event.x())) - dragOffsetX;
+        int rawY = (int) Math.round(view.y(event.y())) - dragOffsetY;
 
         boolean shiftHeld = (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
         boolean doSnap = snapEnabled && !shiftHeld;
 
-        List<HudSnapEngine.Box> others = new ArrayList<>(visibleWidgets.size());
-        for (HudWidget w : visibleWidgets) {
+        List<HudSnapEngine.Box> others = new ArrayList<>(previews.size());
+        for (HudWidget w : previews) {
             if (w == draggingWidget) continue;
             others.add(new HudSnapEngine.Box(
                 w.id(),
@@ -783,6 +905,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             return true;
         }
         if (draggingWidget != null) {
+            dragFromList = false;
             draggingWidget = null;
             activeGuides = List.of();
             return true;
@@ -792,9 +915,13 @@ public final class UnifiedHudCanvasScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (openDropdown == OpenDropdown.NONE && mouseX < sidebar) {
+            listScroll = Math.clamp(Math.round(listScroll - scrollY * ROW), 0, Math.max(0, widgetMatches.size() * ROW - listHeight()));
+            return true;
+        }
         if (openDropdown != OpenDropdown.NONE) {
             int dx = Math.min(activeDropdownX(), Math.max(8, width - activeDropdownW() - 8));
-            int dy = TOOLBAR_H + 2;
+            int dy = dropdownTop();
             int dw = activeDropdownW();
             int dh = activeDropdownHeight();
             if (mouseX >= dx && mouseX <= dx + dw && mouseY >= dy && mouseY <= dy + dh) {
@@ -807,8 +934,39 @@ public final class UnifiedHudCanvasScreen extends Screen {
     }
 
     @Override
+    public boolean charTyped(CharacterEvent event) {
+        if (openDropdown != OpenDropdown.NONE || draggingWidget != null || resizingWidget != null) return true;
+        expanded = false;
+        searching = true;
+        computeToolbarLayout();
+        if (widgetQuery.length() < 60 && !Character.isISOControl(event.codepoint())) {
+            widgetQuery += Character.toString(event.codepoint());
+            filterWidgetList();
+        }
+        return true;
+    }
+
+    @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
+        if (openDropdown == OpenDropdown.NONE && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)) {
+            int index = listScroll / ROW;
+            if (index < widgetMatches.size()) selectWidget(widgetMatches.get(index));
+            return true;
+        }
+        if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_ESCAPE && !widgetQuery.isEmpty()) {
+            widgetQuery = "";
+            filterWidgetList();
+            searching = false;
+            return true;
+        }
+        if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_BACKSPACE) {
+            if (!widgetQuery.isEmpty()) {
+                widgetQuery = widgetQuery.substring(0, widgetQuery.offsetByCodePoints(widgetQuery.length(), -1));
+                filterWidgetList();
+            }
+            return true;
+        }
         if (key == GLFW.GLFW_KEY_ESCAPE && openDropdown != OpenDropdown.NONE) {
             openDropdown = OpenDropdown.NONE;
             dropdownScroll = 0;
@@ -817,9 +975,10 @@ public final class UnifiedHudCanvasScreen extends Screen {
         if (key == GLFW.GLFW_KEY_TAB) {
             openDropdown = OpenDropdown.NONE;
             saveAllDirty();
-            minecraft.gui.setScreen(returnScreen != null ? returnScreen : new SkyHubScreen(null));
+            minecraft.gui.setScreen(returnScreen instanceof SkyHubScreen ? returnScreen : new SkyHubScreen(returnScreen));
             return true;
         }
+        if (openDropdown != OpenDropdown.NONE) return true;
         if (selectedWidget != null) {
             int step = (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0 ? 5 : 1;
             int dx = 0, dy = 0;
@@ -842,7 +1001,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
     @Override
     public void onClose() {
         saveAllDirty();
-        minecraft.gui.setScreen(null);
+        minecraft.gui.setScreen(returnScreen);
     }
 
     private void saveAllDirty() {
@@ -858,21 +1017,35 @@ public final class UnifiedHudCanvasScreen extends Screen {
         }
     }
 
+    private HudPreviewLayout.Bounds bounds(HudWidget w) {
+        int bw = w.getScaledWidth();
+        int bh = w.getScaledHeight();
+        return new HudPreviewLayout.Bounds(clampX(w.getX(), bw), clampY(w.getY(), bh), bw, bh);
+    }
+
+    private int inspectorY() {
+        return height - 33;
+    }
+
+    private boolean overInspector(double mx, double my) {
+        int barW = Math.min(620, width - 20);
+        return selectedWidget != null && my >= inspectorY() && my <= inspectorY() + 28
+            && mx >= (width - barW) / 2 && mx <= (width + barW) / 2;
+    }
+
     private HudWidget findWidgetAt(double mx, double my) {
+        if (mx < 0 || my < 0 || mx >= width || my >= height) return null;
         if (selectedWidget != null && isOverWidget(selectedWidget, mx, my)) {
             return selectedWidget;
         }
-        for (int i = visibleWidgets.size() - 1; i >= 0; i--) {
-            HudWidget w = visibleWidgets.get(i);
-            if (isOverWidget(w, mx, my)) {
-                return w;
-            }
+        for (HudWidget w : previews) {
+            if (isOverWidget(w, mx, my)) return w;
         }
         return null;
     }
 
     private void drawCornerHandle(GuiGraphicsExtractor g, int cx, int cy, int accent, boolean active) {
-        int half = 3;
+        int half = Math.round(3 / view.scale());
         int fill = active ? 0xFFFFFFFF : accent;
         int border = active ? accent : 0xFF0A0E15;
         SkyHubTheme.drawBox(g, cx - half, cy - half, half * 2, half * 2, fill, border);
@@ -883,7 +1056,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         int y = clampY(w.getY(), w.getScaledHeight());
         int bw = w.getScaledWidth();
         int bh = w.getScaledHeight();
-        int r = 5;
+        int r = Math.min(7, Math.round(4 / view.scale()));
 
         if (Math.abs(mx - x) <= r && Math.abs(my - y) <= r) return HudSnapEngine.ResizeCorner.NW;
         if (Math.abs(mx - (x + bw)) <= r && Math.abs(my - y) <= r) return HudSnapEngine.ResizeCorner.NE;
@@ -899,11 +1072,11 @@ public final class UnifiedHudCanvasScreen extends Screen {
     }
 
     private int clampX(int x, int w) {
-        return Math.max(0, Math.min(Math.max(0, width - w), x));
+        return Math.clamp(x, 0, Math.max(0, width - w));
     }
 
     private int clampY(int y, int h) {
-        return Math.max(TOOLBAR_H + 2, Math.min(Math.max(TOOLBAR_H + 2, height - h), y));
+        return Math.clamp(y, 0, Math.max(0, height - h));
     }
 
     @Override

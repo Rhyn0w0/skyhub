@@ -26,28 +26,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Phase 1 Core UI: iPad-Settings-style Unified Mod Hub with recursive collapsible sections,
- * Global Fuzzy Search, Direct Inline Controls, and By Type / By Mod sidebar switching.
- */
 public final class SkyHubScreen extends Screen {
     private static final int MARGIN = 14;
-    private static final int HEADER_H = 42;
-    private static final int FOOTER_H = 22;
-    private static final int SIDEBAR_W = 184;
-    private static final int SIDEBAR_ROW_H = 24;
+    private static final int HEADER_H = 34;
+    private static final int FOOTER_H = 26;
+    private int sidebarWidth, sidebarHeight;
+    private static final int SIDEBAR_ROW_H = 21;
     private static final int DETAIL_BANNER_H = 34;
     private static final int DROPDOWN_ROW_H = 20;
     private static final int DROPDOWN_MAX_VISIBLE = 12;
 
     private final Screen parent;
+    private final String versionLabel = skyHubVersionLabel();
     private EditBox searchBox;
+    private Object tooltipTarget;
+    private long tooltipSince;
 
     // Inline string editor state
     private SettingEntry editingStringEntry;
     private EditBox inlineStringBox;
 
-    // Header brand dropdown state (always defaults to null = "SKYHUB" on open)
     private String scopedModId = null;
     private boolean modDropdownOpen = false;
     private double modDropdownScroll = 0;
@@ -108,40 +106,46 @@ public final class SkyHubScreen extends Screen {
         computeLayout();
 
         String prevQuery = searchBox != null ? searchBox.getValue() : "";
-        int searchX = contentX + 8;
-        int searchW = Math.max(140, btnRefreshX - searchX - 8);
-        int searchY = panelY + 11;
+        int searchX = brandDropX + brandDropW + 16;
+        int searchW = btnRefreshX - searchX - 8;
+        int searchY = panelY + 7;
 
         searchBox = new EditBox(font, searchX, searchY, searchW, 20, Component.translatable("skyhub.search.placeholder"));
         searchBox.setMaxLength(120);
         searchBox.setValue(prevQuery);
-        searchBox.setHint(Component.translatable("skyhub.search.placeholder"));
+        searchBox.setHint(Component.translatable("skyhub.search.placeholder").withColor(SkyHubTheme.TEXT_MUTED & 0xFFFFFF));
         searchBox.setResponder(q -> {
             listScroll = 0;
-            rebuildFilteredViews(false);
+            if (isSearching()) {
+                searchSettings(q);
+                rebuildVisibleRows();
+            } else {
+                rebuildFilteredViews(false);
+            }
         });
         addRenderableWidget(searchBox);
-        setInitialFocus(searchBox);
 
-        rebuildFilteredViews(true);
+        rebuildFilteredViews(prevQuery.isEmpty() && sectionRoots.isEmpty());
     }
 
     private void computeLayout() {
-        panelX = MARGIN;
-        panelY = MARGIN;
-        panelW = Math.max(460, width - MARGIN * 2);
-        panelH = Math.max(260, height - MARGIN * 2);
+        panelX = width < 520 ? 5 : MARGIN;
+        panelY = height < 330 ? 5 : MARGIN;
+        panelW = width - panelX * 2;
+        panelH = height - panelY * 2;
+        sidebarWidth = Math.clamp(panelW / 3, 96, 164);
 
         bodyY = panelY + HEADER_H;
         bodyH = panelH - HEADER_H - FOOTER_H;
         sidebarListY = bodyY + 1;
         sidebarListH = Math.max(40, bodyH - 1);
-        contentX = panelX + SIDEBAR_W;
-        contentW = panelW - SIDEBAR_W;
+        contentX = panelX + sidebarWidth;
+        contentW = panelW - sidebarWidth;
 
         // Left-aligned header brand/mod dropdown
         brandDropX = panelX + 8;
-        brandDropW = SIDEBAR_W - 16;
+        int brandWidth = 45 + font.width("SkyHub") + font.width(versionLabel);
+        brandDropW = Math.max(sidebarWidth - 16, Math.min(brandWidth, panelW - 150));
 
         // Right-aligned header control: [20x20 Square Reload]
         int right = panelX + panelW - 10;
@@ -169,6 +173,15 @@ public final class SkyHubScreen extends Screen {
         if (isScopedToMod() || isSearching()) return false;
         CustomMenuManager.EvaluatedSection sec = findSelectedCustomSection();
         return sec != null && sec.isWarnings();
+    }
+
+    private void searchSettings(String query) {
+        SkyHubConfig cfg = SkyHubConfig.get();
+        filteredSettings = UnifiedRegistry.getInstance().search(new FuzzySearchIndex.FilterOptions(
+            query.trim(), scopedModId, cfg::isModEnabled, cfg.favoriteMods()));
+        if (!hiddenSettingIds.isEmpty()) {
+            filteredSettings = filteredSettings.stream().filter(s -> !hiddenSettingIds.contains(s.id())).toList();
+        }
     }
 
     private void rebuildFilteredViews(boolean resetExpansion) {
@@ -233,9 +246,8 @@ public final class SkyHubScreen extends Screen {
             }
 
             if (searching) {
-                filteredSettings = reg.search(new FuzzySearchIndex.FilterOptions(
-                    query, scopedModId, cfg::isModEnabled, cfg.favoriteMods()));
-                sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, false, (String) null);
+                searchSettings(query);
+                sectionRoots = List.of();
             } else {
                 List<SettingEntry> chosen = new ArrayList<>();
                 boolean allCats = selectedScopedCategory == null || "All Settings".equals(selectedScopedCategory);
@@ -277,14 +289,8 @@ public final class SkyHubScreen extends Screen {
             }
 
             if (searching) {
-                List<SettingEntry> rawMatches = reg.search(new FuzzySearchIndex.FilterOptions(
-                    query, null, cfg::isModEnabled, cfg.favoriteMods()));
-                if (!hiddenSettingIds.isEmpty()) {
-                    filteredSettings = rawMatches.stream().filter(s -> !hiddenSettingIds.contains(s.id())).toList();
-                } else {
-                    filteredSettings = rawMatches;
-                }
-                sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, true, (String) null);
+                searchSettings(query);
+                sectionRoots = List.of();
             } else {
                 CustomMenuManager.EvaluatedSection activeSec = findSelectedCustomSection();
                 filteredSettings = activeSec != null ? activeSec.entries() : List.of();
@@ -294,24 +300,27 @@ public final class SkyHubScreen extends Screen {
 
         if (resetExpansion) {
             expandedSections.clear();
-            // iPad-style smart initial expansion: expand top-level when concise (<= 3), collapse when many
             if (sectionRoots.size() <= 3) {
-                for (SettingTreeBuilder.SectionNode root : sectionRoots) {
-                    expandedSections.add(root.key());
-                }
+                for (var root : sectionRoots) expandedSections.add(root.key());
             }
         }
-
         rebuildVisibleRows();
     }
 
     private void rebuildVisibleRows() {
-        visibleRows = SettingTreeBuilder.flatten(sectionRoots, expandedSections, isSearching());
+        if (isSearching()) {
+            // Keep the index's relevance order even when results span multiple mods.
+            visibleRows = filteredSettings.stream()
+                .<SettingTreeBuilder.VisibleRow>map(entry -> new SettingTreeBuilder.SettingItemRow(entry, entry.contextualNameIfAmbiguous(), 0, true, true))
+                .toList();
+        } else {
+            visibleRows = SettingTreeBuilder.flatten(sectionRoots, expandedSections, false);
+        }
         int total = 10;
         for (SettingTreeBuilder.VisibleRow row : visibleRows) {
             total += row.height();
             if (row instanceof SettingTreeBuilder.SectionHeaderRow hdr && hdr.depth() == 0) {
-                total += 4; // subtle iPad section breathing room
+                total += 4;
             } else if (row instanceof SettingTreeBuilder.SettingItemRow item && item.lastInGroup()) {
                 total += 4;
             } else if (row instanceof SettingTreeBuilder.NoticeItemRow notice && notice.lastInGroup()) {
@@ -377,15 +386,16 @@ public final class SkyHubScreen extends Screen {
                 }
             }
         }
-        int maxSide = Math.max(0, contentHeight - sidebarListH + 16);
+        sidebarHeight = contentHeight + 10;
+        int maxSide = Math.max(0, sidebarHeight - sidebarListH);
         sidebarScroll = Math.max(0, Math.min(maxSide, sidebarScroll));
 
         int availListH = Math.max(40, bodyH - DETAIL_BANNER_H);
-        int maxList = Math.max(0, totalRowsHeight - availListH + 12);
+        int maxList = Math.max(0, totalRowsHeight - availListH);
         listScroll = Math.max(0, Math.min(maxList, listScroll));
 
         int totalDropdownItems = 1 + visibleMods.size();
-        int maxDropScroll = Math.max(0, (totalDropdownItems - DROPDOWN_MAX_VISIBLE) * DROPDOWN_ROW_H);
+        int maxDropScroll = Math.max(0, totalDropdownItems * DROPDOWN_ROW_H + 8 - dropdownPopupH());
         modDropdownScroll = Math.max(0, Math.min(maxDropScroll, modDropdownScroll));
     }
 
@@ -428,14 +438,13 @@ public final class SkyHubScreen extends Screen {
         extractBackground(g, mouseX, mouseY, partialTick);
 
         // Main outer frame
-        SkyHubTheme.drawBox(g, panelX, panelY, panelW, panelH, SkyHubTheme.PANEL_BG, SkyHubTheme.BORDER_SUBTLE);
+        SkyHubTheme.drawFrame(g, panelX, panelY, panelW, panelH);
 
         // Header bar
         g.fill(panelX + 1, panelY + 1, panelX + panelW - 1, bodyY, SkyHubTheme.SIDEBAR_BG);
         g.horizontalLine(panelX, panelX + panelW - 1, bodyY, SkyHubTheme.BORDER_SUBTLE);
 
-        // Header brand / mod switcher dropdown ("SKYHUB v" by default, or selected mod)
-        int pillY = panelY + 11;
+        int pillY = panelY + 7;
         ModEntry scopedMod = isScopedToMod() ? UnifiedRegistry.getInstance().mod(scopedModId) : null;
         boolean brandHovered = mouseX >= brandDropX && mouseX <= brandDropX + brandDropW
             && mouseY >= pillY && mouseY <= pillY + 20;
@@ -445,34 +454,20 @@ public final class SkyHubScreen extends Screen {
             (modDropdownOpen || brandHovered) ? SkyHubTheme.CARD_HOVER : SkyHubTheme.CARD_BG,
             (modDropdownOpen || brandHovered) ? brandAccent : SkyHubTheme.BORDER_SUBTLE
         );
-        g.fill(brandDropX + 1, pillY + 2, brandDropX + 4, pillY + 18, brandAccent);
-        String brandText = scopedMod != null ? scopedMod.displayName() : "SKYHUB";
-        boolean brandFav = scopedMod != null && SkyHubConfig.get().isModFavorite(scopedMod.modId());
-        String arrow = modDropdownOpen ? "\u25B4" : "\u25BE";
-        int arrowW = font.width(arrow);
-        g.text(font, arrow, brandDropX + brandDropW - 6 - arrowW, pillY + 6,
-            (modDropdownOpen || brandHovered) ? brandAccent : SkyHubTheme.TEXT_MUTED, false);
-        int textStartX = brandDropX + 9;
-        if (brandFav) {
-            String star = "\u2605";
-            g.text(font, star, textStartX, pillY + 6, SkyHubTheme.ACCENT_AMBER, false);
-            textStartX += font.width(star) + 3;
-        }
-        int maxBrandW = Math.max(40, brandDropX + brandDropW - 9 - arrowW - textStartX);
-        String drawnBrand = SkyHubTheme.truncate(font, brandText, maxBrandW);
-        g.text(font, drawnBrand, textStartX, pillY + 6,
-            scopedMod != null ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.ACCENT_CYAN, true);
+        SkyHubTheme.drawIcon(g, brandDropX + 3, pillY + 2, 16);
+        String brandText = scopedMod == null ? "SkyHub" : scopedMod.displayName();
+        int labelX = brandDropX + 23;
+        int labelWidth = brandDropW - 40;
+        g.text(font, SkyHubTheme.truncate(font, brandText, labelWidth), labelX, pillY + 6,
+            scopedMod == null ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.TEXT_PRIMARY, true);
         if (scopedMod == null) {
-            String ver = skyHubVersionLabel();
-            if (!ver.isEmpty()) {
-                int brandW = font.width(drawnBrand);
-                int verAvail = maxBrandW - brandW - 5;
-                if (verAvail >= 18) {
-                    g.text(font, SkyHubTheme.truncate(font, ver, verAvail),
-                        textStartX + brandW + 5, pillY + 6, SkyHubTheme.TEXT_MUTED, false);
-                }
+            int offset = font.width(brandText) + 5;
+            if (labelWidth - offset >= 18) {
+                g.text(font, SkyHubTheme.truncate(font, versionLabel, labelWidth - offset),
+                    labelX + offset, pillY + 6, SkyHubTheme.TEXT_MUTED, false);
             }
         }
+        SkyHubTheme.drawChevron(g, brandDropX + brandDropW - 13, pillY + 7, true, brandAccent);
 
         // Header control: [20x20 Square Reload]
         boolean refreshHovered = mouseX >= btnRefreshX && mouseX <= btnRefreshX + btnRefreshSize
@@ -499,9 +494,11 @@ public final class SkyHubScreen extends Screen {
         renderContentArea(g, mouseX, mouseY);
 
         // Footer bar
-        renderFooter(g);
+        renderFooter(g, mouseX, mouseY);
 
-        // Tooltip for square reload button
+        if (!modDropdownOpen && brandHovered) {
+            g.setTooltipForNextFrame(font, Component.literal(scopedMod == null ? "SkyHub " + versionLabel + " · Filter by mod" : "Filter by mod"), mouseX, mouseY);
+        }
         if (!modDropdownOpen && refreshHovered) {
             g.setTooltipForNextFrame(font, Component.literal("Reload mod registries"), mouseX, mouseY);
         }
@@ -532,13 +529,13 @@ public final class SkyHubScreen extends Screen {
 
     private int dropdownPopupH() {
         int total = 1 + visibleMods.size();
-        int visible = Math.min(DROPDOWN_MAX_VISIBLE, total);
+        int visible = Math.min(Math.min(DROPDOWN_MAX_VISIBLE, (panelH - 42) / DROPDOWN_ROW_H), total);
         return visible * DROPDOWN_ROW_H + 8;
     }
 
     private void renderModDropdown(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         int dx = brandDropX;
-        int dy = panelY + 11 + 20 + 2;
+        int dy = panelY + 7 + 20 + 2;
         int dw = dropdownPopupW();
         int dh = dropdownPopupH();
 
@@ -588,7 +585,7 @@ public final class SkyHubScreen extends Screen {
                     labelX += font.width(star) + 3;
                 }
 
-                String label = isSkyHub ? "SKYHUB" : mod.displayName();
+                String label = isSkyHub ? "SkyHub" : mod.displayName();
                 int maxW = Math.max(24, dx + dw - 10 - countW - labelX);
                 String drawnLabel = SkyHubTheme.truncate(font, label, maxW);
                 g.text(
@@ -600,7 +597,7 @@ public final class SkyHubScreen extends Screen {
                     isSkyHub || selected
                 );
                 if (isSkyHub) {
-                    String ver = skyHubVersionLabel();
+                    String ver = versionLabel;
                     if (!ver.isEmpty()) {
                         int labelW = font.width(drawnLabel);
                         int verAvail = maxW - labelW - 5;
@@ -619,6 +616,7 @@ public final class SkyHubScreen extends Screen {
         }
 
         g.disableScissor();
+        SkyHubTheme.drawScrollThumb(g, dx + dw - 4, dy + 4, dh - 8, totalItems * DROPDOWN_ROW_H, modDropdownScroll);
     }
 
     private void renderSidebar(GuiGraphicsExtractor g, int mouseX, int mouseY) {
@@ -634,6 +632,7 @@ public final class SkyHubScreen extends Screen {
         }
 
         g.disableScissor();
+        SkyHubTheme.drawScrollThumb(g, contentX - 3, sidebarListY, sidebarListH, sidebarHeight, sidebarScroll);
     }
 
     private void renderScopedModCategorySidebarItems(GuiGraphicsExtractor g, int startY, int mouseX, int mouseY) {
@@ -649,25 +648,23 @@ public final class SkyHubScreen extends Screen {
                 boolean hovered = isSidebarRowHovered(mouseX, mouseY, y);
 
                 if (selected || hovered) {
-                    SkyHubTheme.drawBox(
-                        g, panelX + 5, y, SIDEBAR_W - 10, SIDEBAR_ROW_H - 2,
-                        selected ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_HOVER,
-                        selected ? accent : SkyHubTheme.BORDER_MUTED
-                    );
+                    g.fill(panelX + 5, y, contentX - 5, y + SIDEBAR_ROW_H - 2,
+                        selected ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_HOVER);
                 }
                 if (selected) {
-                    g.fill(panelX + 5, y + 2, panelX + 8, y + SIDEBAR_ROW_H - 4, accent);
-                } else {
-                    g.fill(panelX + 8, y + 5, panelX + 11, y + SIDEBAR_ROW_H - 7, accent);
+                    g.fill(panelX + 5, y, panelX + 8, y + SIDEBAR_ROW_H - 2, accent);
                 }
 
                 String countText = String.valueOf(bucket.count());
                 int countW = font.width(countText);
-                g.text(font, countText, contentX - 10 - countW, y + 7, SkyHubTheme.TEXT_SECONDARY, false);
+                g.text(font, countText, contentX - 10 - countW, y + 6, SkyHubTheme.TEXT_SECONDARY, false);
 
-                int maxNameW = SIDEBAR_W - 30 - countW;
+                int maxNameW = sidebarWidth - 26 - countW;
                 String displayName = SkyHubTheme.truncate(font, bucket.name(), maxNameW);
-                g.text(font, displayName, panelX + 16, y + 7,
+                if (hovered && !modDropdownOpen && !displayName.equals(bucket.name())) {
+                    g.setTooltipForNextFrame(font, Component.literal(bucket.name()), mouseX, mouseY);
+                }
+                g.text(font, displayName, panelX + 12, y + 6,
                     selected ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.TEXT_SECONDARY, false);
             }
             y += SIDEBAR_ROW_H;
@@ -689,29 +686,27 @@ public final class SkyHubScreen extends Screen {
                 boolean hovered = isSidebarRowHovered(mouseX, mouseY, y);
 
                 if (selected || hovered) {
-                    SkyHubTheme.drawBox(
-                        g, panelX + 5, y, SIDEBAR_W - 10, SIDEBAR_ROW_H - 2,
-                        selected ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_HOVER,
-                        selected ? sec.accentColor() : SkyHubTheme.BORDER_MUTED
-                    );
+                    g.fill(panelX + 5, y, contentX - 5, y + SIDEBAR_ROW_H - 2,
+                        selected ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_HOVER);
                 }
                 if (selected) {
-                    g.fill(panelX + 5, y + 2, panelX + 8, y + SIDEBAR_ROW_H - 4, sec.accentColor());
-                } else {
-                    g.fill(panelX + 8, y + 5, panelX + 11, y + SIDEBAR_ROW_H - 7, sec.accentColor());
+                    g.fill(panelX + 5, y, panelX + 8, y + SIDEBAR_ROW_H - 2, sec.accentColor());
                 }
 
                 String countText = String.valueOf(sec.sidebarCount());
                 int countW = font.width(countText);
                 int countColor = sec.isWarnings() ? sec.accentColor() : SkyHubTheme.TEXT_SECONDARY;
-                g.text(font, countText, contentX - 10 - countW, y + 7, countColor, sec.isWarnings());
+                g.text(font, countText, contentX - 10 - countW, y + 6, countColor, sec.isWarnings());
 
-                int maxNameW = SIDEBAR_W - 30 - countW;
+                int maxNameW = sidebarWidth - 26 - countW;
                 String displayName = SkyHubTheme.truncate(font, sec.title(), maxNameW);
+                if (hovered && !modDropdownOpen && !displayName.equals(sec.title())) {
+                    g.setTooltipForNextFrame(font, Component.literal(sec.title()), mouseX, mouseY);
+                }
                 int titleColor = sec.isWarnings()
                     ? (selected ? SkyHubTheme.TEXT_PRIMARY : sec.accentColor())
                     : (selected ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.TEXT_SECONDARY);
-                g.text(font, displayName, panelX + 16, y + 7, titleColor, sec.isWarnings() && selected);
+                g.text(font, displayName, panelX + 12, y + 6, titleColor, sec.isWarnings() && selected);
             }
             y += SIDEBAR_ROW_H;
             if (sec.dividerAfter() && i < customSections.size() - 1) {
@@ -729,6 +724,14 @@ public final class SkyHubScreen extends Screen {
 
     private ModEntry resolveActiveSingleMod() {
         return isScopedToMod() ? UnifiedRegistry.getInstance().mod(scopedModId) : null;
+    }
+
+    private int displayDepth(SettingTreeBuilder.VisibleRow row) {
+        return Math.clamp(row.depth(), 0, 4);
+    }
+
+    private int indentStep() {
+        return Math.clamp((contentW - 190) / 8, 4, 14);
     }
 
     private void renderContentArea(GuiGraphicsExtractor g, int mouseX, int mouseY) {
@@ -750,8 +753,8 @@ public final class SkyHubScreen extends Screen {
         SettingTreeBuilder.SectionNode hoveredHeaderForTooltip = null;
         SettingTreeBuilder.NoticeEntry hoveredNoticeForTooltip = null;
         int y = listY + 6 - (int) listScroll;
-        int baseRowX = contentX + 10;
-        int baseRowW = contentW - 24;
+        int baseRowX = contentX + 6;
+        int baseRowW = contentW - 16;
 
         for (SettingTreeBuilder.VisibleRow row : visibleRows) {
             if (row instanceof SettingTreeBuilder.SectionHeaderRow hdr && hdr.depth() == 0 && y > listY + 6 - (int) listScroll) {
@@ -760,13 +763,12 @@ public final class SkyHubScreen extends Screen {
             int rowH = row.height();
 
             if (y + rowH >= listY && y <= listY + listH) {
-                int indent = Math.min(row.depth(), 4) * 14;
+                int indent = displayDepth(row) * indentStep();
                 int rx = baseRowX + indent;
-                int rw = Math.max(160, baseRowW - indent);
+                int rw = baseRowW - indent;
 
-                // Subtle vertical tree guide lines for nested iPad hierarchy
-                for (int d = 1; d <= Math.min(row.depth(), 4); d++) {
-                    int gx = baseRowX + (d - 1) * 14 + 6;
+                for (int d = 1; d <= displayDepth(row); d++) {
+                    int gx = baseRowX + (d - 1) * indentStep() + 2;
                     g.verticalLine(gx, y, y + rowH, SkyHubTheme.BORDER_MUTED);
                 }
 
@@ -775,7 +777,7 @@ public final class SkyHubScreen extends Screen {
                         && mouseY >= y && mouseY < y + rowH - 2
                         && mouseY >= listY && mouseY < listY + listH;
                     renderSectionHeader(g, hdr, rx, y, rw, rowH - 2, hovered);
-                    if (hovered && hdr.node().modulePath() != null && !hdr.node().modulePath().isBlank()) {
+                    if (hovered && font.width(hdr.node().title()) > rw - 50) {
                         hoveredHeaderForTooltip = hdr.node();
                     }
                 } else if (row instanceof SettingTreeBuilder.NoticeItemRow noticeRow) {
@@ -807,24 +809,18 @@ public final class SkyHubScreen extends Screen {
 
         g.disableScissor();
 
-        // Scrollbar
-        if (totalRowsHeight > listH) {
-            int trackX = panelX + panelW - 7;
-            int thumbH = Math.max(20, (int) ((double) listH * listH / totalRowsHeight));
-            int maxScroll = Math.max(1, totalRowsHeight - listH);
-            int thumbY = listY + 2 + (int) ((listScroll / maxScroll) * (listH - thumbH - 4));
-            g.fill(trackX, listY + 2, trackX + 3, listY + listH - 2, SkyHubTheme.BORDER_MUTED);
-            g.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, SkyHubTheme.BORDER_SUBTLE);
-        }
+        SkyHubTheme.drawScrollThumb(g, panelX + panelW - 5, listY, listH, totalRowsHeight, listScroll);
 
-        if (hoveredHeaderForTooltip != null && editingStringEntry == null && !modDropdownOpen) {
-            List<Component> lines = List.of(
-                Component.literal(hoveredHeaderForTooltip.title()),
-                Component.literal("Module path: " + hoveredHeaderForTooltip.modulePath()),
-                Component.literal("Right-click header to copy path for custom menu JSON")
-            );
-            g.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
-        } else if (hoveredNoticeForTooltip != null && editingStringEntry == null && !modDropdownOpen) {
+        Object target = hoveredHeaderForTooltip != null ? hoveredHeaderForTooltip
+            : hoveredForTooltip != null ? hoveredForTooltip : hoveredNoticeForTooltip;
+        if (target != tooltipTarget) {
+            tooltipTarget = target;
+            tooltipSince = System.currentTimeMillis();
+        }
+        if (editingStringEntry != null || modDropdownOpen || System.currentTimeMillis() - tooltipSince < 450) return;
+        if (hoveredHeaderForTooltip != null) {
+            g.setTooltipForNextFrame(font, Component.literal(hoveredHeaderForTooltip.title()), mouseX, mouseY);
+        } else if (hoveredNoticeForTooltip != null) {
             List<Component> lines = new ArrayList<>();
             lines.add(Component.literal(hoveredNoticeForTooltip.title()));
             if (hoveredNoticeForTooltip.detail() != null && !hoveredNoticeForTooltip.detail().isBlank()) {
@@ -833,14 +829,10 @@ public final class SkyHubScreen extends Screen {
                 }
             }
             g.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
-        } else if (hoveredForTooltip != null && editingStringEntry == null && !modDropdownOpen) {
+        } else if (hoveredForTooltip != null) {
             List<Component> lines = new ArrayList<>();
             lines.add(Component.literal(hoveredForTooltip.name()));
-            lines.add(Component.literal(hoveredForTooltip.modName() + " \u203A " + hoveredForTooltip.breadcrumb()));
-            String copyHint = hoveredForTooltip.type() == dev.skyhub.model.SettingType.ENUM
-                ? " (Right-click row to copy; right-click button cycles back)"
-                : " (Right-click to copy)";
-            lines.add(Component.literal("Path: " + hoveredForTooltip.modulePath() + copyHint));
+            lines.add(Component.literal(SkyHubTheme.truncate(font, hoveredForTooltip.modName() + " / " + hoveredForTooltip.breadcrumb(), 250)));
             if (!hoveredForTooltip.description().isBlank()) {
                 for (var seq : font.split(Component.literal(hoveredForTooltip.description()), 240)) {
                     lines.add(Component.literal(extractSeq(seq)));
@@ -857,24 +849,20 @@ public final class SkyHubScreen extends Screen {
         g.fill(bx, by, bx + bw, by + DETAIL_BANNER_H - 1, SkyHubTheme.CARD_BG);
         g.horizontalLine(bx, bx + bw, by + DETAIL_BANNER_H - 1, SkyHubTheme.BORDER_SUBTLE);
 
-        int accent;
         String title;
         String subtitle;
 
         if (isSearching()) {
-            accent = selectedMod != null ? selectedMod.accentColor() : SkyHubTheme.ACCENT_CYAN;
-            title = "Search: \"" + searchBox.getValue().trim() + "\"";
+            title = "Search results";
             subtitle = selectedMod != null
                 ? filteredSettings.size() + " matches in " + selectedMod.displayName()
                 : filteredSettings.size() + " matches across all categories";
         } else if (selectedMod != null) {
-            accent = selectedMod.accentColor();
             title = selectedMod.displayName();
-            subtitle = selectedMod.adapterName() + " \u00B7 " + selectedMod.settingCount() + " settings"
+            subtitle = selectedMod.settingCount() + " settings"
                 + (selectedMod.hudWidgetCount() > 0 ? " \u00B7 " + selectedMod.hudWidgetCount() + " HUDs" : "");
         } else {
             CustomMenuManager.EvaluatedSection sec = findSelectedCustomSection();
-            accent = sec != null ? sec.accentColor() : SkyHubTheme.ACCENT_CYAN;
             title = sec != null ? sec.title() : (activeCustomMenu != null ? activeCustomMenu.displayName() : "SkyHub");
             subtitle = (sec != null && !sec.subtitle().isBlank())
                 ? sec.subtitle()
@@ -882,12 +870,19 @@ public final class SkyHubScreen extends Screen {
                     + (activeCustomMenu != null ? " \u00B7 " + activeCustomMenu.displayName() : ""));
         }
 
-        g.fill(bx + 8, by + 7, bx + 11, by + DETAIL_BANNER_H - 8, accent);
-        g.text(font, SkyHubTheme.truncate(font, title, Math.max(80, bw - 220)), bx + 17, by + 6, SkyHubTheme.TEXT_PRIMARY, true);
-        g.text(font, SkyHubTheme.truncate(font, subtitle, Math.max(80, bw - 220)), bx + 17, by + 19, SkyHubTheme.TEXT_MUTED, false);
-
-        // Right-side action pills in banner
         int right = bx + bw - 8;
+        int textEnd = right;
+        if (!isSearching() && hasCollapsibleSections()) textEnd -= 70;
+        if (selectedMod != null && selectedMod.hasNativeMenu()) textEnd -= 54;
+        if (selectedMod != null && selectedMod.hasNativeHud()) textEnd -= 46;
+        int textWidth = textEnd - bx - 12;
+        if (textWidth >= 50) {
+            if (selectedMod != null && !isSearching() && font.width(subtitle) > textWidth) {
+                subtitle = filteredSettings.size() + " settings";
+            }
+            g.text(font, SkyHubTheme.truncate(font, title, textWidth), bx + 9, by + 6, SkyHubTheme.TEXT_PRIMARY, true);
+            g.text(font, SkyHubTheme.truncate(font, subtitle, textWidth), bx + 9, by + 19, SkyHubTheme.TEXT_SECONDARY, false);
+        }
 
         if (!isSearching() && hasCollapsibleSections()) {
             boolean allExpanded = areAllSectionsExpanded();
@@ -904,20 +899,20 @@ public final class SkyHubScreen extends Screen {
 
         if (selectedMod != null) {
             if (selectedMod.hasNativeMenu()) {
-                int w = 88;
+                int w = 48;
                 int x = right - w;
                 boolean hov = mouseX >= x && mouseX <= x + w && mouseY >= by + 7 && mouseY <= by + 27;
-                SkyHubTheme.drawPill(g, font, x, by + 7, w, 20, "Native Menu \u2197",
+                SkyHubTheme.drawPill(g, font, x, by + 7, w, 20, "Menu \u2197",
                     hov ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.PANEL_BG,
                     hov ? selectedMod.accentColor() : SkyHubTheme.BORDER_SUBTLE,
                     SkyHubTheme.TEXT_PRIMARY);
                 right = x - 6;
             }
             if (selectedMod.hasNativeHud()) {
-                int w = 80;
+                int w = 40;
                 int x = right - w;
                 boolean hov = mouseX >= x && mouseX <= x + w && mouseY >= by + 7 && mouseY <= by + 27;
-                SkyHubTheme.drawPill(g, font, x, by + 7, w, 20, "Native HUD \u2197",
+                SkyHubTheme.drawPill(g, font, x, by + 7, w, 20, "HUD \u2197",
                     hov ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.PANEL_BG,
                     hov ? 0xFFA855F7 : SkyHubTheme.BORDER_SUBTLE,
                     SkyHubTheme.TEXT_SECONDARY);
@@ -937,16 +932,10 @@ public final class SkyHubScreen extends Screen {
         SettingTreeBuilder.SectionNode node = hdr.node();
         boolean isRoot = hdr.depth() == 0;
 
-        int bg = isRoot
-            ? (hovered ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_HOVER)
-            : (hovered ? SkyHubTheme.CARD_HOVER : SkyHubTheme.withAlpha(SkyHubTheme.CARD_BG, 0xCC));
-        int border = hovered
-            ? (node.modBadge() != null ? node.accentColor() : SkyHubTheme.ACCENT_CYAN)
-            : (isRoot ? SkyHubTheme.BORDER_SUBTLE : SkyHubTheme.BORDER_MUTED);
-
-        SkyHubTheme.drawBox(g, x, y, w, h, bg, border);
-        if (isRoot && node.modBadge() != null) {
-            g.fill(x + 1, y + 1, x + 4, y + h - 1, node.accentColor());
+        int bg = hovered ? SkyHubTheme.CARD_SELECTED : hdr.expanded() ? SkyHubTheme.CARD_HOVER : SkyHubTheme.CARD_BG;
+        g.fill(x, y, x + w, y + h, bg);
+        if (hdr.expanded()) {
+            g.fill(x, y, x + 2, y + h, node.modBadge() == null ? SkyHubTheme.ACCENT_CYAN : node.accentColor());
         }
 
         // Crisp pixel chevron
@@ -963,12 +952,9 @@ public final class SkyHubScreen extends Screen {
 
         String countLabel = String.valueOf(node.totalSettings());
         int countW = font.width(countLabel);
-        int countPillW = countW + 10;
-        int countPillX = x + w - countPillW - 6;
-        SkyHubTheme.drawPill(g, font, countPillX, y + (h - 14) / 2, countPillW, 14, countLabel,
-            SkyHubTheme.PANEL_BG, SkyHubTheme.BORDER_MUTED, SkyHubTheme.TEXT_MUTED);
-
-        int maxTitleW = Math.max(40, countPillX - textX - 8);
+        int countPillX = x + w - countW - 9;
+        g.text(font, countLabel, countPillX, y + (h - font.lineHeight) / 2 + 1, SkyHubTheme.TEXT_MUTED, false);
+        int maxTitleW = countPillX - textX - 8;
         String renderedTitle = SkyHubTheme.truncate(font, node.title(), maxTitleW);
         int textY = y + (h - font.lineHeight) / 2 + 1;
         g.text(
@@ -1057,6 +1043,14 @@ public final class SkyHubScreen extends Screen {
         }
     }
 
+    private static int fieldWidth(int width) {
+        return Math.min(120, width * 2 / 5);
+    }
+
+    private static int sliderWidth(int width) {
+        return Math.clamp(width / 2 - 48, 40, 84);
+    }
+
     private void renderGroupedSettingRow(
         GuiGraphicsExtractor g,
         SettingTreeBuilder.SettingItemRow item,
@@ -1070,14 +1064,12 @@ public final class SkyHubScreen extends Screen {
     ) {
         SettingEntry entry = item.entry();
 
-        // iPad grouped inset card background
         g.fill(x, y, x + w, y + h, hovered ? SkyHubTheme.CARD_HOVER : SkyHubTheme.CARD_BG);
         g.verticalLine(x, y, y + h - 1, SkyHubTheme.BORDER_MUTED);
         g.verticalLine(x + w - 1, y, y + h - 1, SkyHubTheme.BORDER_MUTED);
         if (item.firstInGroup()) {
             g.horizontalLine(x, x + w - 1, y, SkyHubTheme.BORDER_MUTED);
         } else {
-            // Subtle iPad inset separator line between rows in the same section
             g.horizontalLine(x + 10, x + w - 10, y, SkyHubTheme.BORDER_MUTED);
         }
         if (item.lastInGroup()) {
@@ -1085,27 +1077,35 @@ public final class SkyHubScreen extends Screen {
         }
 
         int curX = x + 10;
-        int controlAreaW = 148;
+        int controlAreaW = switch (entry.type()) {
+            case BOOLEAN -> 44;
+            case COLOR -> 78;
+            case ACTION -> 64;
+            case ENUM, STRING -> fieldWidth(w);
+            case INT, FLOAT, DOUBLE -> sliderWidth(w) + 38;
+        };
+        if (entry.isModified()) controlAreaW += 23;
         int titleX = curX;
-        int titleY = entry.description().isBlank() ? (y + (h - font.lineHeight) / 2 + 1) : (y + 6);
+        String detail = isSearching() ? entry.modName() + "  /  " + entry.breadcrumb() : entry.description();
+        int titleY = detail.isBlank() ? (y + (h - font.lineHeight) / 2 + 1) : (y + 6);
 
         // Show compact colored mod badge when viewing cross-mod feature groups
-        if (resolveActiveSingleMod() == null) {
+        if (!isSearching() && resolveActiveSingleMod() == null && w - controlAreaW > 145) {
             String badge = ModCatalog.shortLabel(entry.modId(), entry.modName());
             int bw = SkyHubTheme.drawBadge(g, font, titleX, titleY - 2, badge, entry.modAccentColor());
             titleX += bw + 5;
         }
 
-        int leftTextMaxW = Math.max(80, w - (titleX - x) - controlAreaW - 12);
+        int leftTextMaxW = w - (titleX - x) - controlAreaW - 14;
 
         // Title line
         String title = SkyHubTheme.truncate(font, item.displayTitle(), leftTextMaxW);
         g.text(font, title, titleX, titleY, SkyHubTheme.TEXT_PRIMARY, false);
 
         // Description line (if present; flatten newlines so they don't render as missing-glyph boxes)
-        if (!entry.description().isBlank()) {
-            int descMaxW = Math.max(80, w - (curX - x) - controlAreaW - 12);
-            String singleLineDesc = entry.description().replaceAll("\\s*[\\r\\n]+\\s*", " ");
+        if (!detail.isBlank()) {
+            int descMaxW = w - (curX - x) - controlAreaW - 14;
+            String singleLineDesc = detail.replaceAll("\\s*[\\r\\n]+\\s*", " ");
             g.text(
                 font,
                 SkyHubTheme.truncate(font, singleLineDesc, descMaxW),
@@ -1133,18 +1133,15 @@ public final class SkyHubScreen extends Screen {
         switch (entry.type()) {
             case BOOLEAN -> {
                 boolean on = entry.getBooleanValue();
-                int bw = 54;
-                int bx = ctrlRight - bw;
-                SkyHubTheme.drawPill(
-                    g, font, bx, ctrlY, bw, 20,
-                    on ? "ON" : "OFF",
-                    on ? SkyHubTheme.ACCENT_GREEN_BG : SkyHubTheme.PANEL_BG,
-                    on ? SkyHubTheme.ACCENT_GREEN : SkyHubTheme.BORDER_SUBTLE,
-                    on ? SkyHubTheme.ACCENT_GREEN : SkyHubTheme.TEXT_MUTED
-                );
+                int bx = ctrlRight - 36;
+                int track = on ? SkyHubTheme.ACCENT_GREEN_BG : SkyHubTheme.INPUT_BG;
+                int thumb = on ? SkyHubTheme.ACCENT_GREEN : SkyHubTheme.TEXT_MUTED;
+                SkyHubTheme.drawBox(g, bx, ctrlY + 2, 36, 16, track, hovered ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.BORDER_SUBTLE);
+                int knob = on ? bx + 22 : bx + 3;
+                g.fill(knob, ctrlY + 5, knob + 11, ctrlY + 15, thumb);
             }
             case ENUM -> {
-                int bw = 116;
+                int bw = fieldWidth(w);
                 int bx = ctrlRight - bw;
                 String val = SkyHubTheme.truncate(font, "\u25C2 " + entry.formattedValue() + " \u25B8", bw - 8);
                 SkyHubTheme.drawPill(g, font, bx, ctrlY, bw, 20, val,
@@ -1153,7 +1150,7 @@ public final class SkyHubScreen extends Screen {
             case INT, FLOAT, DOUBLE -> {
                 int minusW = 16;
                 int plusW = 16;
-                int sliderW = 84;
+                int sliderW = sliderWidth(w);
                 int plusX = ctrlRight - plusW;
                 int sliderX = plusX - 3 - sliderW;
                 int minusX = sliderX - 3 - minusW;
@@ -1175,7 +1172,7 @@ public final class SkyHubScreen extends Screen {
                 g.centeredText(font, entry.formattedValue(), sliderX + sliderW / 2, ctrlY + 6, SkyHubTheme.TEXT_PRIMARY);
             }
             case STRING -> {
-                int bw = 120;
+                int bw = fieldWidth(w);
                 int bx = ctrlRight - bw;
                 if (editingStringEntry == entry && inlineStringBox != null) {
                     inlineStringBox.setX(bx);
@@ -1209,14 +1206,14 @@ public final class SkyHubScreen extends Screen {
 
     private void renderEmptyOrFallbackState(GuiGraphicsExtractor g, ModEntry selectedMod, int mouseX, int mouseY) {
         int cx = contentX + contentW / 2;
-        int cy = listY + listH / 2 - 26;
+        int cy = listY + (listH - 96) / 2;
 
         if (selectedMod != null && selectedMod.settingCount() == 0) {
-            int cardW = Math.min(340, contentW - 40);
+            int cardW = Math.min(340, contentW - 20);
             int cardH = 96;
             int cardX = cx - cardW / 2;
             SkyHubTheme.drawBox(g, cardX, cy, cardW, cardH, SkyHubTheme.CARD_BG, SkyHubTheme.BORDER_SUBTLE);
-            g.centeredText(font, selectedMod.displayName() + " (Fallback Mode)", cx, cy + 14, SkyHubTheme.TEXT_PRIMARY);
+            g.centeredText(font, SkyHubTheme.truncate(font, selectedMod.displayName(), cardW - 12), cx, cy + 14, SkyHubTheme.TEXT_PRIMARY);
             String detail = SkyHubTheme.truncate(font, selectedMod.statusDetail(), cardW - 24);
             g.centeredText(font, detail, cx, cy + 30, SkyHubTheme.TEXT_SECONDARY);
 
@@ -1232,28 +1229,33 @@ public final class SkyHubScreen extends Screen {
             }
         } else {
             g.centeredText(font, "No settings matched.", cx, cy + 16, SkyHubTheme.TEXT_SECONDARY);
-            g.centeredText(font, "Try another search query or switch sections.", cx, cy + 32, SkyHubTheme.TEXT_MUTED);
+            g.centeredText(font, "Try another search or category.", cx, cy + 32, SkyHubTheme.TEXT_MUTED);
         }
     }
 
-    private void renderFooter(GuiGraphicsExtractor g) {
+    private void openHudEditor() {
+        ModEntry mod = resolveActiveSingleMod();
+        String filter = mod != null && mod.hudWidgetCount() > 0 ? mod.modId() : null;
+        minecraft.gui.setScreen(new UnifiedHudCanvasScreen(this, filter));
+    }
+
+    private void renderFooter(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         int fy = panelY + panelH - FOOTER_H;
-        g.fill(panelX + 1, fy, panelX + panelW - 1, panelY + panelH - 1, SkyHubTheme.SIDEBAR_BG);
+        g.fill(panelX + 1, fy, panelX + panelW - 1, fy + FOOTER_H - 1, SkyHubTheme.SIDEBAR_BG);
         g.horizontalLine(panelX, panelX + panelW - 1, fy, SkyHubTheme.BORDER_SUBTLE);
+        boolean toast = System.currentTimeMillis() < toastExpiresAt && !toastMessage.isBlank();
+        String message = toast ? toastMessage : filteredSettings.size() + " settings";
+        g.text(font, SkyHubTheme.truncate(font, message, panelW - 174), panelX + 9, fy + 9,
+            toast ? SkyHubTheme.ACCENT_GREEN : SkyHubTheme.TEXT_MUTED, false);
+        int x = panelX + panelW - 158;
+        footerButton(g, x, fy + 4, 78, "Preferences", mouseX, mouseY);
+        footerButton(g, x + 82, fy + 4, 70, "HUD  [Tab]", mouseX, mouseY);
+    }
 
-        UnifiedRegistry reg = UnifiedRegistry.getInstance();
-        SkyHubConfig cfg = SkyHubConfig.get();
-        long enabledHuds = reg.hudWidgets().stream().filter(w -> cfg.isModEnabled(w.modId())).count();
-        String left = filteredSettings.size() + " settings  \u00B7  " + scopedTotalSettings + " total  \u00B7  "
-            + enabledHuds + " HUDs";
-        g.text(font, left, panelX + 10, fy + 7, SkyHubTheme.TEXT_MUTED, false);
-
-        if (System.currentTimeMillis() < toastExpiresAt && !toastMessage.isBlank()) {
-            g.centeredText(font, toastMessage, panelX + panelW / 2, fy + 7, SkyHubTheme.ACCENT_GREEN);
-        }
-
-        String hints = "Tab: HUD Canvas  \u00B7  Esc: Close";
-        g.text(font, hints, panelX + panelW - 10 - font.width(hints), fy + 7, SkyHubTheme.TEXT_MUTED, false);
+    private void footerButton(GuiGraphicsExtractor g, int x, int y, int w, String label, int mx, int my) {
+        boolean hover = !modDropdownOpen && mx >= x && mx < x + w && my >= y && my < y + 18;
+        SkyHubTheme.drawPill(g, font, x, y, w, 18, label, hover ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_BG,
+            hover ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.BORDER_SUBTLE, SkyHubTheme.TEXT_PRIMARY);
     }
 
     @Override
@@ -1265,7 +1267,7 @@ public final class SkyHubScreen extends Screen {
         // 0. Open brand/mod dropdown intercepts clicks first
         if (modDropdownOpen) {
             int dx = brandDropX;
-            int dy = panelY + 11 + 20 + 2;
+            int dy = panelY + 7 + 20 + 2;
             int dw = dropdownPopupW();
             int dh = dropdownPopupH();
             if (mx >= dx && mx <= dx + dw && my >= dy && my <= dy + dh) {
@@ -1292,14 +1294,20 @@ public final class SkyHubScreen extends Screen {
                 return true;
             }
             modDropdownOpen = false;
-            // If clicking the dropdown trigger button itself, consume so it doesn't immediately reopen
-            if (mx >= brandDropX && mx <= brandDropX + brandDropW && my >= panelY + 11 && my <= panelY + 31) {
-                return true;
-            }
+            return true;
+        }
+
+        int fx = panelX + panelW - 158;
+        int fy = panelY + panelH - FOOTER_H + 4;
+        if (button == 0 && my >= fy && my < fy + 18 && mx >= fx && mx < fx + 152) {
+            closeInlineStringEditor(true);
+            if (mx < fx + 78) minecraft.gui.setScreen(parent instanceof SkyHubSettingsScreen ? parent : new SkyHubSettingsScreen(this));
+            else if (mx >= fx + 82) openHudEditor();
+            return true;
         }
 
         // 1. Header brand dropdown & reload button
-        int pillY = panelY + 11;
+        int pillY = panelY + 7;
         if (my >= pillY && my <= pillY + 20) {
             if (mx >= brandDropX && mx <= brandDropX + brandDropW) {
                 closeInlineStringEditor(true);
@@ -1377,7 +1385,7 @@ public final class SkyHubScreen extends Screen {
             }
             if (selectedMod != null) {
                 if (selectedMod.hasNativeMenu()) {
-                    int w = 88;
+                    int w = 48;
                     int x = right - w;
                     if (mx >= x && mx <= x + w) {
                         closeInlineStringEditor(true);
@@ -1389,12 +1397,12 @@ public final class SkyHubScreen extends Screen {
                     right = x - 6;
                 }
                 if (selectedMod.hasNativeHud()) {
-                    int w = 80;
+                    int w = 40;
                     int x = right - w;
                     if (mx >= x && mx <= x + w) {
                         closeInlineStringEditor(true);
                         if (!NativeMenuLauncher.openNativeHud(selectedMod)) {
-                            showToast("Native HUD requires being in-world");
+                            showToast("HUD requires being in-world");
                         }
                         return true;
                     }
@@ -1403,9 +1411,9 @@ public final class SkyHubScreen extends Screen {
         }
 
         // 5. Fallback big button when selected mod has 0 settings
-        if (selectedMod != null && visibleRows.isEmpty() && selectedMod.hasNativeMenu()) {
+        if (selectedMod != null && selectedMod.settingCount() == 0 && visibleRows.isEmpty() && selectedMod.hasNativeMenu()) {
             int cx = contentX + contentW / 2;
-            int cy = listY + listH / 2 - 26;
+            int cy = listY + (listH - 96) / 2;
             int bw = 160;
             int bx = cx - bw / 2;
             int by = cy + 54;
@@ -1424,8 +1432,8 @@ public final class SkyHubScreen extends Screen {
 
         // 6. Collapsible section headers & setting rows click
         if (mx >= contentX && mx < panelX + panelW && my >= listY && my < listY + listH) {
-            int baseRowX = contentX + 10;
-            int baseRowW = contentW - 24;
+            int baseRowX = contentX + 6;
+            int baseRowW = contentW - 16;
             int y = listY + 6 - (int) listScroll;
 
             for (SettingTreeBuilder.VisibleRow row : visibleRows) {
@@ -1433,17 +1441,14 @@ public final class SkyHubScreen extends Screen {
                     y += 4;
                 }
                 int rowH = row.height();
-                int indent = Math.min(row.depth(), 4) * 14;
+                int indent = displayDepth(row) * indentStep();
                 int rx = baseRowX + indent;
-                int rw = Math.max(160, baseRowW - indent);
+                int rw = baseRowW - indent;
 
                 if (my >= y && my < y + rowH && mx >= rx && mx <= rx + rw) {
                     if (row instanceof SettingTreeBuilder.SectionHeaderRow hdr) {
                         closeInlineStringEditor(true);
-                        if (button == 1 && hdr.node().modulePath() != null && !hdr.node().modulePath().isBlank()) {
-                            copyToClipboard(hdr.node().modulePath());
-                            return true;
-                        }
+                        if (button != 0) return false;
                         if (!isSearching()) {
                             String key = hdr.node().key();
                             if (!expandedSections.remove(key)) {
@@ -1456,14 +1461,7 @@ public final class SkyHubScreen extends Screen {
                         closeInlineStringEditor(true);
                         return handleNoticeRowClick(noticeRow.notice(), rx, y, rw, rowH, mx, my, button);
                     } else if (row instanceof SettingTreeBuilder.SettingItemRow item) {
-                        if (handleSettingRowClick(item.entry(), rx, y, rw, rowH, mx, my, button)) {
-                            return true;
-                        }
-                        if (button == 1) {
-                            copyToClipboard(item.entry().modulePath());
-                            return true;
-                        }
-                        return false;
+                        return handleSettingRowClick(item.entry(), rx, y, rw, rowH, mx, my, button);
                     }
                 }
 
@@ -1498,10 +1496,7 @@ public final class SkyHubScreen extends Screen {
         double my,
         int button
     ) {
-        if (button == 1 && notice.copyValue() != null && !notice.copyValue().isBlank()) {
-            copyToClipboard(notice.copyValue());
-            return true;
-        }
+        if (button != 0) return false;
         if (notice.actionLabel() == null || notice.actionLabel().isBlank()) {
             return false;
         }
@@ -1553,20 +1548,13 @@ public final class SkyHubScreen extends Screen {
 
         boolean inCtrlY = my >= ctrlY && my <= ctrlY + 20;
 
-        // Right-click only interacts with the ENUM cycle button (to step backward);
-        // anywhere else on a setting row falls through to copy the module path.
+        // Right-click only interacts with the ENUM cycle button (to step backward).
         if (button != 0 && entry.type() != dev.skyhub.model.SettingType.ENUM) {
             return false;
         }
 
         switch (entry.type()) {
             case BOOLEAN -> {
-                int bw = 54;
-                int bx = ctrlRight - bw;
-                if (!inCtrlY || mx < bx || mx > bx + bw) {
-                    closeInlineStringEditor(true);
-                    return false;
-                }
                 closeInlineStringEditor(true);
                 if (entry.toggle()) {
                     showToast(entry.name() + ": " + entry.formattedValue() + " \u00B7 Saved to " + entry.modName());
@@ -1574,7 +1562,7 @@ public final class SkyHubScreen extends Screen {
                 return true;
             }
             case ENUM -> {
-                int bw = 116;
+                int bw = fieldWidth(rowW);
                 int bx = ctrlRight - bw;
                 if (!inCtrlY || mx < bx || mx > bx + bw) {
                     closeInlineStringEditor(true);
@@ -1591,7 +1579,8 @@ public final class SkyHubScreen extends Screen {
                 closeInlineStringEditor(true);
                 if (!inCtrlY) return false;
                 int plusX = ctrlRight - 16;
-                int sliderX = plusX - 3 - 84;
+                int sliderW = sliderWidth(rowW);
+                int sliderX = plusX - 3 - sliderW;
                 int minusX = sliderX - 3 - 16;
 
                 if (mx >= minusX && mx <= minusX + 16) {
@@ -1606,17 +1595,17 @@ public final class SkyHubScreen extends Screen {
                     }
                     return true;
                 }
-                if (mx >= sliderX && mx <= sliderX + 84) {
+                if (mx >= sliderX && mx <= sliderX + sliderW) {
                     draggingSliderEntry = entry;
                     draggingSliderX = sliderX;
-                    draggingSliderW = 84;
+                    draggingSliderW = sliderW;
                     updateDraggedSlider(mx);
                     return true;
                 }
                 return false;
             }
             case STRING -> {
-                int bw = 120;
+                int bw = fieldWidth(rowW);
                 int bx = ctrlRight - bw;
                 if (!inCtrlY || mx < bx || mx > bx + bw) {
                     closeInlineStringEditor(true);
@@ -1679,7 +1668,7 @@ public final class SkyHubScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (modDropdownOpen) {
             int dx = brandDropX;
-            int dy = panelY + 11 + 20 + 2;
+            int dy = panelY + 7 + 20 + 2;
             int dw = dropdownPopupW();
             int dh = dropdownPopupH();
             if (mouseX >= dx && mouseX <= dx + dw && mouseY >= dy && mouseY <= dy + dh) {
@@ -1688,12 +1677,14 @@ public final class SkyHubScreen extends Screen {
                 return true;
             }
         }
+        if (modDropdownOpen) return true;
         if (mouseX >= panelX && mouseX < contentX && mouseY >= sidebarListY && mouseY < bodyY + bodyH) {
             sidebarScroll -= scrollY * 22.0;
             clampScrolls();
             return true;
         }
         if (mouseX >= contentX && mouseX < panelX + panelW && mouseY >= listY && mouseY < listY + listH) {
+            closeInlineStringEditor(true);
             listScroll -= scrollY * 32.0;
             clampScrolls();
             return true;
@@ -1720,11 +1711,16 @@ public final class SkyHubScreen extends Screen {
             return super.keyPressed(event);
         }
 
-        if (key == GLFW.GLFW_KEY_TAB) {
-            minecraft.gui.setScreen(new UnifiedHudCanvasScreen(this));
+        if (key == GLFW.GLFW_KEY_ESCAPE && isSearching()) {
+            searchBox.setValue("");
             return true;
         }
-        if (key == GLFW.GLFW_KEY_F && (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
+        if (key == GLFW.GLFW_KEY_TAB) {
+            modDropdownOpen = false;
+            openHudEditor();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_F && (event.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0) {
             setFocused(searchBox);
             return true;
         }
@@ -1733,6 +1729,7 @@ public final class SkyHubScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (modDropdownOpen) return true;
         if (inlineStringBox != null && inlineStringBox.isFocused()) {
             return super.charTyped(event);
         }

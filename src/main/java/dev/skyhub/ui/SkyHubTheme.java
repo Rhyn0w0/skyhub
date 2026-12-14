@@ -1,6 +1,9 @@
 package dev.skyhub.ui;
 
+import dev.skyhub.SkyHubClient;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
@@ -8,35 +11,54 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  */
 public final class SkyHubTheme {
     // Surfaces
-    public static final int BACKDROP       = 0xC8090C12;
-    public static final int PANEL_BG       = 0xF210141D;
-    public static final int SIDEBAR_BG     = 0xF50C1018;
-    public static final int CARD_BG        = 0xEE161C28;
-    public static final int CARD_HOVER     = 0xF51D2536;
-    public static final int CARD_SELECTED  = 0xF5212B3F;
-    public static final int INPUT_BG       = 0xFF0A0E15;
+    public static final int BACKDROP       = 0xBC060A16;
+    public static final int PANEL_BG       = 0xFF10192B;
+    public static final int SIDEBAR_BG     = 0xFF0B1323;
+    public static final int CARD_BG        = 0xFF16233A;
+    public static final int CARD_HOVER     = 0xFF203352;
+    public static final int CARD_SELECTED  = 0xFF263F60;
+    public static final int INPUT_BG       = 0xFF070F20;
 
     // Borders
-    public static final int BORDER_SUBTLE  = 0xFF232C3D;
-    public static final int BORDER_ACTIVE  = 0xFF38BDF8;
-    public static final int BORDER_MUTED   = 0xFF1A2130;
+    public static final int BORDER_SUBTLE  = 0xFF354C6B;
+    public static final int BORDER_ACTIVE  = 0xFF80DEFF;
+    public static final int BORDER_MUTED   = 0xFF253954;
 
     // Text
-    public static final int TEXT_PRIMARY   = 0xFFF1F5F9;
-    public static final int TEXT_SECONDARY = 0xFF94A3B8;
-    public static final int TEXT_MUTED     = 0xFF64748B;
+    public static final int TEXT_PRIMARY   = 0xFFF3F6FF;
+    public static final int TEXT_SECONDARY = 0xFFC0D1E8;
+    public static final int TEXT_MUTED     = 0xFF93AAC9;
 
     // Semantic accents
-    public static final int ACCENT_CYAN    = 0xFF38BDF8;
-    public static final int ACCENT_GREEN   = 0xFF22C55E;
-    public static final int ACCENT_GREEN_BG = 0xFF14532D;
-    public static final int ACCENT_AMBER   = 0xFFF59E0B;
+    public static final int ACCENT_CYAN    = 0xFF80DEFF;
+    public static final int ACCENT_GREEN   = 0xFF87EDAD;
+    public static final int ACCENT_GREEN_BG = 0xFF164333;
+    public static final int ACCENT_AMBER   = 0xFFFFD47A;
     public static final int ACCENT_AMBER_BG = 0xFF451A03;
     public static final int ACCENT_RED     = 0xFFEF4444;
     public static final int GUIDE_CENTER   = 0xDDF472B6;
     public static final int GUIDE_EDGE     = 0xDD38BDF8;
 
+    private static final Identifier ICON = Identifier.fromNamespaceAndPath(SkyHubClient.MOD_ID, "icon.png");
+
     private SkyHubTheme() {}
+
+    public static void drawIcon(GuiGraphicsExtractor g, int x, int y, int size) {
+        g.blit(RenderPipelines.GUI_TEXTURED, ICON, x, y, 0, 0, size, size, size, size);
+    }
+
+    public static void drawFrame(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        g.fill(x + 2, y + 3, x + w + 2, y + h + 3, 0x80030812);
+        drawBox(g, x, y, w, h, PANEL_BG, BORDER_SUBTLE);
+        g.horizontalLine(x + 1, x + w - 2, y, 0xFF536F97);
+    }
+
+    public static void drawScrollThumb(GuiGraphicsExtractor g, int x, int y, int height, int content, double offset) {
+        if (content <= height) return;
+        int thumb = Math.max(12, height * height / content);
+        int top = y + (int) ((height - thumb) * offset / (content - height));
+        g.fill(x, top, x + 2, top + thumb, TEXT_MUTED);
+    }
 
     public static int withAlpha(int argb, int alpha) {
         return ((alpha & 0xFF) << 24) | (argb & 0x00FFFFFF);
@@ -77,15 +99,16 @@ public final class SkyHubTheme {
         int w = font.width(label) + padX * 2;
         int h = 12;
         int bg = withAlpha(accentColor, 0x34);
-        int border = withAlpha(accentColor, 0x99);
-        drawBox(g, x, y, w, h, bg, border);
+        g.fill(x, y, x + w, y + h, bg);
         g.text(font, label, x + padX, y + 2, accentColor, false);
         return w;
     }
 
     public static String truncate(Font font, String text, int maxWidth) {
         if (text == null) return "";
-        if (maxWidth <= 8 || font.width(text) <= maxWidth) return text;
+        if (maxWidth <= 0) return "";
+        if (font.width(text) <= maxWidth) return text;
+        if (maxWidth <= 8) return font.plainSubstrByWidth(text, maxWidth);
         String ellipsis = "...";
         int ellW = font.width(ellipsis);
         String trimmed = font.plainSubstrByWidth(text, Math.max(0, maxWidth - ellW));

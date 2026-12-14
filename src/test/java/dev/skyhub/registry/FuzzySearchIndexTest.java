@@ -32,6 +32,14 @@ class FuzzySearchIndexTest {
     }
 
     @Test
+    void ignoresLettersScatteredAcrossUnrelatedSettings() {
+        var unrelated = boolSetting("skyhanni", "SkyHanni", "Timers and reminders", "Track event rewards monthly", "", true);
+        var terminal = boolSetting("odin", "Odin", "Dungeons", "Terminal Solver", "", false);
+        var results = FuzzySearchIndex.filter(List.of(unrelated, terminal), new FuzzySearchIndex.FilterOptions("term", null));
+        assertEquals(List.of(terminal), results);
+    }
+
+    @Test
     void ranksExactAndMultiTokenModQueriesFirst() {
         List<SettingEntry> entries = List.of(
             boolSetting("skyhanni", "SkyHanni", "Garden", "Farming Fortune Display", "Shows farming fortune HUD", true),

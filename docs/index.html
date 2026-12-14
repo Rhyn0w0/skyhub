@@ -548,7 +548,6 @@
       <div class="sh-footer">
         <span id="footerStats"></span>
         <span class="sh-toast" id="toast"></span>
-        <span>Right-click any module to copy path</span>
       </div>
     </div>
 
@@ -1216,7 +1215,7 @@ function renderNode(node, keyPath, depth, forceOpen) {
     const badgeHtml = node.badge ? `<span class="sh-badge" style="${badgeStyle(node.color)}">${esc(node.badge)}</span>` : "";
     const pathHtml = node.modulePath ? `<span class="sh-sec-path">${esc(node.modulePath)}</span>` : "";
     const leftBar = (depth === 0 && node.badge) ? `border-left:3px solid ${node.color};` : "";
-    html += `<div class="sh-sec-hdr depth-${depth}" data-key="${esc(keyPath)}" data-path="${esc(node.modulePath || '')}" style="margin-left:${indent}px;${leftBar}" title="${node.modulePath ? 'Path: '+esc(node.modulePath)+' (Right-click to copy)' : ''}">
+    html += `<div class="sh-sec-hdr depth-${depth}" data-key="${esc(keyPath)}" data-path="${esc(node.modulePath || '')}" style="margin-left:${indent}px;${leftBar}" title="${node.modulePath ? 'Path: '+esc(node.modulePath)+'' : ''}">
       <span class="sh-sec-left">
         <span class="sh-chev ${open ? 'open' : ''}">${open ? '▾' : '▸'}</span>
         ${badgeHtml}
@@ -1265,7 +1264,7 @@ function renderNode(node, keyPath, depth, forceOpen) {
     slice.forEach((e, i) => {
       const rk = keyPath + "/r" + runIdx + "_" + i;
       const showBadge = !state.scopedMod && !node.badge;
-      html += `<div class="sh-row" data-path="${esc(e.modulePath)}" title="Path: ${esc(e.modulePath)} (Right-click to copy)">
+      html += `<div class="sh-row" data-path="${esc(e.modulePath)}" title="Path: ${esc(e.modulePath)}">
         <span class="sh-row-left">
           ${showBadge ? `<span class="sh-badge" style="${badgeStyle(e.mod.color)}">${esc(e.mod.badge)}</span>` : ''}
           <span class="sh-row-title">${esc(e.title)}</span>
@@ -1422,7 +1421,7 @@ function renderContent() {
         <span class="sh-count-pill">${g.items.length}</span>
       </div><div class="sh-card" style="margin-left:14px">`;
       g.items.forEach((it, idx) => {
-        html += `<div class="sh-row" data-path="${esc(it.modulePath)}" title="Path: ${esc(it.modulePath)} (Right-click to copy)">
+        html += `<div class="sh-row" data-path="${esc(it.modulePath)}" title="Path: ${esc(it.modulePath)}">
           <span class="sh-row-left"><span class="sh-row-title">${esc(it.title)}</span></span>
           <span class="sh-ctrl">${renderControl("q/"+it.id, it.type)}</span>
         </div>`;
@@ -1760,15 +1759,6 @@ $("list").addEventListener("click", e => {
     else state.expanded.add(k);
     renderContent();
   }
-});
-
-$("list").addEventListener("contextmenu", e => {
-  const el = e.target.closest("[data-path]");
-  if (!el) return;
-  const p = el.getAttribute("data-path");
-  if (!p) return;
-  e.preventDefault();
-  copyText(p);
 });
 
 // Boot
