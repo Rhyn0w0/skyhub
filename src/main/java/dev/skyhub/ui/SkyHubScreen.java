@@ -234,7 +234,7 @@ public final class SkyHubScreen extends Screen {
 
             if (searching) {
                 filteredSettings = reg.search(new FuzzySearchIndex.FilterOptions(
-                    query, scopedModId, cfg.disabledMods(), cfg.favoriteMods()));
+                    query, scopedModId, cfg::isModEnabled, cfg.favoriteMods()));
                 sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, false, (String) null);
             } else {
                 List<SettingEntry> chosen = new ArrayList<>();
@@ -277,7 +277,7 @@ public final class SkyHubScreen extends Screen {
 
             if (searching) {
                 List<SettingEntry> rawMatches = reg.search(new FuzzySearchIndex.FilterOptions(
-                    query, null, cfg.disabledMods(), cfg.favoriteMods()));
+                    query, null, cfg::isModEnabled, cfg.favoriteMods()));
                 if (!hiddenSettingIds.isEmpty()) {
                     filteredSettings = rawMatches.stream().filter(s -> !hiddenSettingIds.contains(s.id())).toList();
                 } else {

@@ -2,9 +2,18 @@ package dev.skyhub.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
 import dev.skyhub.SkyHubClient;
 import net.fabricmc.loader.api.FabricLoader;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -14,18 +23,65 @@ import java.util.Set;
 /**
  * Lightweight persisted preferences for SkyHub itself (stored in config/skyhub.json).
  * Never duplicates other mods' settings — only stores SkyHub's own UI preferences.
+ * Default-enabled mods are loaded from {@code /assets/skyhub/mods/default.jsonc};
+ * user toggles are persisted as compact {@code enabledMods}/{@code disabledMods} overrides.
  */
 public final class SkyHubConfig {
+    private static final String BUNDLED_DEFAULT_MODS_RESOURCE = "/assets/skyhub/mods/default.jsonc";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Set<String> DEFAULT_ENABLED_MODS = loadDefaultEnabledMods();
     private static SkyHubConfig instance = new SkyHubConfig();
 
-    /** Mod IDs explicitly toggled OFF in SkyHub Mods (all other discovered mods are enabled by default). */
+    /** Mod IDs not in mods/default.jsonc that the user explicitly toggled ON. */
+    private Set<String> enabledMods = new LinkedHashSet<>();
+    /** Mod IDs in mods/default.jsonc that the user explicitly toggled OFF. */
     private Set<String> disabledMods = new LinkedHashSet<>();
     /** Mod IDs starred as favorites in SkyHub Mods (pinned to the top of mod lists). */
     private Set<String> favoriteMods = new LinkedHashSet<>();
     /** Optional custom menu file name inside config/skyhub/menus/ (blank = bundled Default layout). */
     private String customMenuFile = "";
     private boolean hudSnappingDefault = true;
+
+    private static Set<String> loadDefaultEnabledMods() {
+        try (InputStream in = SkyHubConfig.class.getResourceAsStream(BUNDLED_DEFAULT_MODS_RESOURCE)) {
+            if (in == null) {
+                SkyHubClient.LOGGER.warn("[SkyHub] Bundled default mods resource missing: {}", BUNDLED_DEFAULT_MODS_RESOURCE);
+                return Set.of();
+            }
+            try (JsonReader reader = new JsonReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                reader.setStrictness(Strictness.LENIENT);
+                JsonElement root = JsonParser.parseReader(reader);
+                JsonArray arr = null;
+                if (root != null && root.isJsonArray()) {
+                    arr = root.getAsJsonArray();
+                } else if (root != null && root.isJsonObject()) {
+                    JsonObject obj = root.getAsJsonObject();
+                    JsonElement el = obj.get("defaultEnabled");
+                    if (el != null && el.isJsonArray()) {
+                        arr = el.getAsJsonArray();
+                    }
+                }
+                if (arr == null) return Set.of();
+                Set<String> out = new LinkedHashSet<>();
+                for (JsonElement item : arr) {
+                    if (item != null && item.isJsonPrimitive()) {
+                        String id = item.getAsString().trim();
+                        if (!id.isEmpty()) {
+                            out.add(id);
+                        }
+                    }
+                }
+                return Collections.unmodifiableSet(out);
+            }
+        } catch (Throwable t) {
+            SkyHubClient.LOGGER.warn("[SkyHub] Failed to parse {}: {}", BUNDLED_DEFAULT_MODS_RESOURCE, t.toString());
+            return Set.of();
+        }
+    }
+
+    public static Set<String> defaultEnabledMods() {
+        return DEFAULT_ENABLED_MODS;
+    }
 
     public static SkyHubConfig get() {
         return instance;
@@ -55,6 +111,7 @@ public final class SkyHubConfig {
         if (loaded == null) {
             return new SkyHubConfig();
         }
+        loaded.enabledMods = sanitizeIdSet(loaded.enabledMods);
         loaded.disabledMods = sanitizeIdSet(loaded.disabledMods);
         loaded.favoriteMods = sanitizeIdSet(loaded.favoriteMods);
         if (loaded.customMenuFile == null) {
@@ -91,15 +148,28 @@ public final class SkyHubConfig {
 
     public boolean isModEnabled(String modId) {
         if (modId == null || modId.isBlank()) return true;
-        return !disabledMods.contains(modId);
+        if (enabledMods.contains(modId)) return true;
+        if (disabledMods.contains(modId)) return false;
+        return DEFAULT_ENABLED_MODS.contains(modId);
     }
 
     public void setModEnabled(String modId, boolean enabled) {
         if (modId == null || modId.isBlank()) return;
+        boolean defaultOn = DEFAULT_ENABLED_MODS.contains(modId);
         if (enabled) {
             disabledMods.remove(modId);
+            if (defaultOn) {
+                enabledMods.remove(modId);
+            } else {
+                enabledMods.add(modId);
+            }
         } else {
-            disabledMods.add(modId);
+            enabledMods.remove(modId);
+            if (defaultOn) {
+                disabledMods.add(modId);
+            } else {
+                disabledMods.remove(modId);
+            }
         }
     }
 
@@ -107,6 +177,10 @@ public final class SkyHubConfig {
         boolean next = !isModEnabled(modId);
         setModEnabled(modId, next);
         return next;
+    }
+
+    public Set<String> enabledMods() {
+        return Collections.unmodifiableSet(enabledMods);
     }
 
     public Set<String> disabledMods() {

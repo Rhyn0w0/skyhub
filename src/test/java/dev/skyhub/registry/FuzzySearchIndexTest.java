@@ -87,15 +87,15 @@ class FuzzySearchIndexTest {
     }
 
     @Test
-    void excludesDisabledModsAndIncludesArbitraryThirdPartyMods() {
+    void excludesDisabledModsAndIncludesEnabledThirdPartyMods() {
         List<SettingEntry> entries = List.of(
             boolSetting("my_new_mod", "My New Mod", "General", "Auto Fish", "Custom third-party mod", true),
             boolSetting("sodium", "Sodium", "Video", "VSync", "Video sync", true),
             boolSetting("skyhanni", "SkyHanni", "Garden", "Pest Helper", "", true)
         );
 
-        // No whitelist: brand-new mod is included by default; explicitly disabled mod is excluded
-        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", null, Set.of("sodium"), Set.of()));
+        Set<String> enabled = Set.of("my_new_mod", "skyhanni");
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", null, enabled::contains, Set.of()));
         assertEquals(2, res.size());
         assertTrue(res.stream().anyMatch(e -> e.modId().equals("my_new_mod")));
         assertTrue(res.stream().noneMatch(e -> e.modId().equals("sodium")));
@@ -108,11 +108,11 @@ class FuzzySearchIndexTest {
             boolSetting("my_new_mod", "My New Mod", "Dungeons", "Terminal Solver", "", true)
         );
 
-        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("terminal solver", null, Set.of(), Set.of("my_new_mod")));
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("terminal solver", null, id -> true, Set.of("my_new_mod")));
         assertEquals(2, res.size());
         assertEquals("my_new_mod", res.getFirst().modId());
 
-        var emptyQueryRes = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", null, Set.of(), Set.of("my_new_mod")));
+        var emptyQueryRes = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", null, id -> true, Set.of("my_new_mod")));
         assertEquals("my_new_mod", emptyQueryRes.getFirst().modId());
     }
 }

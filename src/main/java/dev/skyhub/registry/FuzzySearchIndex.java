@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Multi-signal fuzzy search engine over normalized SettingEntry items.
@@ -18,15 +19,15 @@ public final class FuzzySearchIndex {
     public record FilterOptions(
         String query,
         String selectedModId,
-        Set<String> disabledModIds,
+        Predicate<String> modEnabled,
         Set<String> favoriteModIds
     ) {
         public FilterOptions(String query, String selectedModId) {
-            this(query, selectedModId, Set.of(), Set.of());
+            this(query, selectedModId, id -> true, Set.of());
         }
 
         public FilterOptions {
-            disabledModIds = disabledModIds == null ? Set.of() : disabledModIds;
+            modEnabled = modEnabled == null ? id -> true : modEnabled;
             favoriteModIds = favoriteModIds == null ? Set.of() : favoriteModIds;
         }
     }
@@ -48,7 +49,7 @@ public final class FuzzySearchIndex {
                 && !opts.selectedModId().equals(entry.modId())) {
                 continue;
             }
-            if (opts.disabledModIds().contains(entry.modId())) {
+            if (!opts.modEnabled().test(entry.modId())) {
                 continue;
             }
 

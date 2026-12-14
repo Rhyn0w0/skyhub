@@ -1,0 +1,34 @@
+// SkyHub Default Enabled Mods (lenient JSON: // comments & trailing commas supported)
+// Mods listed here are enabled by default in SkyHub before the user toggles anything
+// in SkyHub Mods (/skyhub settings -> SkyHub Mods, or /skyhub mods).
+// All other discovered mods start OFF and can be toggled ON at any time.
+{
+  "defaultEnabled": [
+    "skyhanni",
+    "skyblocker",
+    "odin",
+    "skyocean",
+    "customscoreboard",
+    "feesh",
+    "skyblockpv",
+    "stella",
+    "sbo",
+    "packcore",
+    "skyblock_enhancements",
+    "skyrecipes",
+    "btrbz",
+    "marketguard",
+    "scamscreener",
+    "modernwarpmenu",
+    "enhanced_chat",
+    "enhanced_storage",
+    "enhancedsoundcontrol",
+    "better_hypixel_chat",
+    "ping-offset-miner",
+    "inventorybuttons",
+    "scaleme",
+    "compacting",
+    "catharsis",
+    "firmament",
+  ]
+}

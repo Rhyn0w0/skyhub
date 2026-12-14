@@ -62,6 +62,7 @@ public final class SkyHubModsScreen extends Screen {
         List<ModEntry> sorted = new ArrayList<>(UnifiedRegistry.getInstance().mods());
         sorted.sort(Comparator
             .comparing((ModEntry m) -> !cfg.isModFavorite(m.modId()))
+            .thenComparing((ModEntry m) -> !cfg.isModEnabled(m.modId()))
             .thenComparing((ModEntry m) -> m.settingCount() == 0 && m.hudWidgetCount() == 0)
             .thenComparingInt(ModEntry::sortPriority)
             .thenComparing(ModEntry::displayName, String.CASE_INSENSITIVE_ORDER));
