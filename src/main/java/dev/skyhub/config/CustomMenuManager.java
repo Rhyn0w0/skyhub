@@ -522,6 +522,188 @@ public final class CustomMenuManager {
         return "{\"name\": \"Default\"}\n";
     }
 
+    /**
+     * Returns a copy of {@code base} with user {@code /skyhub module} overrides applied on top.
+     * Existing refs covered by an override path are moved to the new location (or hidden),
+     * matching existing sections/subsections case-insensitively or creating new ones on demand.
+     */
+    public static CustomMenuLayout applyOverrides(
+        CustomMenuLayout base,
+        List<SkyHubConfig.ModuleOverride> overrides
+    ) {
+        if (base == null || overrides == null || overrides.isEmpty()) {
+            return base;
+        }
+        CustomMenuLayout copy = copyLayout(base);
+        for (SkyHubConfig.ModuleOverride ov : overrides) {
+            if (ov == null || ov.path().isBlank()) continue;
+            String path = ov.path().trim();
+
+            // 1. Remove any existing refs/hidden entries covered by this override so moves don't duplicate
+            for (CustomMenuLayout.ExplicitSection sec : copy.explicitSections) {
+                removeCoveredRefs(sec, path);
+            }
+            copy.hidden.removeIf(h -> refCoveredByOverride(h, path));
+
+            if (ov.hidden()) {
+                copy.hidden.add(path);
+                continue;
+            }
+            if (ov.section().isBlank()) continue;
+
+            // 2. Find or create target top-level section (inserted before Mod Settings / Dev)
+            CustomMenuLayout.ExplicitSection targetSec = findTopSection(copy.explicitSections, ov.section());
+            if (targetSec == null) {
+                targetSec = new CustomMenuLayout.ExplicitSection();
+                targetSec.title = ov.section().trim();
+                targetSec.id = toSectionId(targetSec.title);
+                int insertAt = copy.explicitSections.size();
+                for (int i = 0; i < copy.explicitSections.size(); i++) {
+                    CustomMenuLayout.ExplicitSection s = copy.explicitSections.get(i);
+                    if (s.devOnly || "mod_settings".equalsIgnoreCase(s.id)) {
+                        insertAt = i;
+                        break;
+                    }
+                }
+                copy.explicitSections.add(insertAt, targetSec);
+            }
+
+            // 3. Walk or create nested subsections
+            CustomMenuLayout.ExplicitSection cursor = targetSec;
+            for (String subTitle : ov.subsections()) {
+                if (subTitle == null || subTitle.isBlank()) continue;
+                String cleanSub = subTitle.trim();
+                CustomMenuLayout.ExplicitSection foundSub = findSubsection(cursor, cleanSub);
+                if (foundSub == null) {
+                    foundSub = new CustomMenuLayout.ExplicitSection();
+                    foundSub.title = cleanSub;
+                    foundSub.id = toSectionId(cleanSub);
+                    cursor.items.add(new CustomMenuLayout.SubsectionRef(foundSub));
+                }
+                cursor = foundSub;
+            }
+
+            cursor.items.add(new CustomMenuLayout.ModuleRef(path, ""));
+        }
+        return copy;
+    }
+
+    public static CustomMenuLayout.ExplicitSection findTopSection(
+        List<CustomMenuLayout.ExplicitSection> sections,
+        String query
+    ) {
+        if (sections == null || query == null || query.isBlank()) return null;
+        String normQuery = normalizeSegment(query);
+        if (normQuery.isEmpty()) return null;
+        for (CustomMenuLayout.ExplicitSection sec : sections) {
+            if (normalizeSegment(sec.title).equals(normQuery)
+                || normalizeSegment(sec.id).equals(normQuery)) {
+                return sec;
+            }
+        }
+        return null;
+    }
+
+    private static CustomMenuLayout.ExplicitSection findSubsection(
+        CustomMenuLayout.ExplicitSection parent,
+        String subTitle
+    ) {
+        String normSub = normalizeSegment(subTitle);
+        if (normSub.isEmpty() || parent == null || parent.items == null) return null;
+        for (CustomMenuLayout.ExplicitItem item : parent.items) {
+            if (item instanceof CustomMenuLayout.SubsectionRef sub) {
+                if (normalizeSegment(sub.section().title).equals(normSub)
+                    || normalizeSegment(sub.section().id).equals(normSub)) {
+                    return sub.section();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void removeCoveredRefs(CustomMenuLayout.ExplicitSection sec, String overridePath) {
+        if (sec == null || sec.items == null) return;
+        sec.items.removeIf(item ->
+            item instanceof CustomMenuLayout.ModuleRef ref && refCoveredByOverride(ref.path(), overridePath)
+        );
+        for (CustomMenuLayout.ExplicitItem item : sec.items) {
+            if (item instanceof CustomMenuLayout.SubsectionRef sub) {
+                removeCoveredRefs(sub.section(), overridePath);
+            }
+        }
+    }
+
+    private static boolean refCoveredByOverride(String refPath, String overridePath) {
+        if (refPath == null || overridePath == null) return false;
+        String cleanRef = refPath.trim();
+        String cleanOv = overridePath.trim();
+        if (cleanRef.isEmpty() || cleanOv.isEmpty()) return false;
+        if (cleanRef.equalsIgnoreCase(cleanOv)) return true;
+
+        String refBase = isUnwrapWildcard(cleanRef) ? stripTrailingDotStar(cleanRef) : cleanRef;
+        String ovBase = isUnwrapWildcard(cleanOv) ? stripTrailingDotStar(cleanOv) : cleanOv;
+
+        if (ovBase.contains("*")) {
+            return globMatch(cleanOv, cleanRef) || globMatch(ovBase, refBase);
+        }
+        String[] ovSegs = normalizePathSegments(ovBase);
+        String[] refSegs = normalizePathSegments(refBase);
+        return ovSegs.length > 0 && segmentsPrefixMatch(ovSegs, refSegs);
+    }
+
+    private static CustomMenuLayout copyLayout(CustomMenuLayout src) {
+        CustomMenuLayout copy = new CustomMenuLayout();
+        copy.name = src.name;
+        copy.description = src.description;
+        copy.hidden = src.hidden != null ? new ArrayList<>(src.hidden) : new ArrayList<>();
+        copy.explicitSections = new ArrayList<>();
+        if (src.explicitSections != null) {
+            for (CustomMenuLayout.ExplicitSection sec : src.explicitSections) {
+                copy.explicitSections.add(copySection(sec));
+            }
+        }
+        return copy;
+    }
+
+    private static CustomMenuLayout.ExplicitSection copySection(CustomMenuLayout.ExplicitSection src) {
+        CustomMenuLayout.ExplicitSection copy = new CustomMenuLayout.ExplicitSection();
+        copy.id = src.id;
+        copy.title = src.title;
+        copy.subtitle = src.subtitle;
+        copy.color = src.color;
+        copy.dividerAfter = src.dividerAfter;
+        copy.devOnly = src.devOnly;
+        copy.items = new ArrayList<>();
+        if (src.items != null) {
+            for (CustomMenuLayout.ExplicitItem item : src.items) {
+                if (item instanceof CustomMenuLayout.ModuleRef ref) {
+                    copy.items.add(new CustomMenuLayout.ModuleRef(ref.path(), ref.customLabel()));
+                } else if (item instanceof CustomMenuLayout.SubsectionRef sub) {
+                    copy.items.add(new CustomMenuLayout.SubsectionRef(copySection(sub.section())));
+                }
+            }
+        }
+        return copy;
+    }
+
+    private static String toSectionId(String title) {
+        StringBuilder sb = new StringBuilder();
+        boolean prevUnderscore = false;
+        for (int i = 0; i < title.length(); i++) {
+            char c = title.charAt(i);
+            if (Character.isLetterOrDigit(c)) {
+                sb.append(Character.toLowerCase(c));
+                prevUnderscore = false;
+            } else if (!prevUnderscore && !sb.isEmpty()) {
+                sb.append('_');
+                prevUnderscore = true;
+            }
+        }
+        String res = sb.toString();
+        while (res.endsWith("_")) res = res.substring(0, res.length() - 1);
+        return res.isEmpty() ? "custom" : res;
+    }
+
     public static List<EvaluatedSection> evaluate(CustomMenuLayout layout, List<SettingEntry> scopedSettings) {
         return evaluateFull(layout, scopedSettings, List.of()).sections();
     }

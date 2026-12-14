@@ -252,9 +252,10 @@ public final class SkyHubScreen extends Screen {
             }
         } else {
             visibleScopedCategories = List.of();
-            var layoutToUse = activeCustomMenu != null
+            var baseLayout = activeCustomMenu != null
                 ? activeCustomMenu.layout()
                 : CustomMenuManager.defaultLayout();
+            var layoutToUse = CustomMenuManager.applyOverrides(baseLayout, cfg.moduleOverrides());
             CustomMenuManager.EvaluationResult eval = CustomMenuManager.evaluateFull(
                 layoutToUse, scopedSettings, visibleMods, CustomMenuManager.isDebugLaunch()
             );

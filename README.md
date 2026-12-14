@@ -69,5 +69,6 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
 - `/skyhub hud` — Open Unified HUD Canvas
 - `/skyhub settings` — Open SkyHub's own mod settings (also via ModMenu)
 - `/skyhub mods` — Open SkyHub Mods to toggle and favorite individual mods
+- `/skyhub module <path> <section> [subsection]` — Place or move a module path into any section/subsection (e.g. `/skyhub module skyrise.dungeons.* Dungeons Easy-Terminals`, plus `hide`, `remove`, `list`, `reset`)
 - `/skyhub reload` — Re-index all live mod registries & custom menus
 - `/skyhub dump` — Dump evaluated menu tree (`menu-tree.txt` & `menu-tree.json`) to `config/skyhub/debug/`

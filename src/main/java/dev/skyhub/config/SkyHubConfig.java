@@ -16,8 +16,10 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -32,12 +34,33 @@ public final class SkyHubConfig {
     private static final Set<String> DEFAULT_ENABLED_MODS = loadDefaultEnabledMods();
     private static SkyHubConfig instance = new SkyHubConfig();
 
+    public record ModuleOverride(
+        String path,
+        String section,
+        List<String> subsections,
+        boolean hidden
+    ) {
+        public ModuleOverride {
+            path = path == null ? "" : path.trim();
+            section = section == null ? "" : section.trim();
+            subsections = subsections == null ? List.of() : List.copyOf(subsections);
+        }
+
+        public String targetDisplay() {
+            if (hidden) return "Hidden";
+            if (subsections.isEmpty()) return section;
+            return section + " / " + String.join(" / ", subsections);
+        }
+    }
+
     /** Mod IDs not in mods/default.jsonc that the user explicitly toggled ON. */
     private Set<String> enabledMods = new LinkedHashSet<>();
     /** Mod IDs in mods/default.jsonc that the user explicitly toggled OFF. */
     private Set<String> disabledMods = new LinkedHashSet<>();
     /** Mod IDs starred as favorites in SkyHub Mods (pinned to the top of mod lists). */
     private Set<String> favoriteMods = new LinkedHashSet<>();
+    /** User-defined module placement/hide overrides added via /skyhub module. */
+    private List<ModuleOverride> moduleOverrides = new ArrayList<>();
     /** Optional custom menu file name inside config/skyhub/menus/ (blank = bundled Default layout). */
     private String customMenuFile = "";
     private boolean hudSnappingDefault = true;
@@ -114,10 +137,30 @@ public final class SkyHubConfig {
         loaded.enabledMods = sanitizeIdSet(loaded.enabledMods);
         loaded.disabledMods = sanitizeIdSet(loaded.disabledMods);
         loaded.favoriteMods = sanitizeIdSet(loaded.favoriteMods);
+        loaded.moduleOverrides = sanitizeModuleOverrides(loaded.moduleOverrides);
         if (loaded.customMenuFile == null) {
             loaded.customMenuFile = "";
         }
         return loaded;
+    }
+
+    private static List<ModuleOverride> sanitizeModuleOverrides(List<ModuleOverride> raw) {
+        List<ModuleOverride> out = new ArrayList<>();
+        if (raw == null) return out;
+        for (ModuleOverride ov : raw) {
+            if (ov == null || ov.path() == null || ov.path().isBlank()) continue;
+            if (!ov.hidden() && (ov.section() == null || ov.section().isBlank())) continue;
+            List<String> cleanSubs = new ArrayList<>();
+            if (ov.subsections() != null) {
+                for (String s : ov.subsections()) {
+                    if (s != null && !s.isBlank()) {
+                        cleanSubs.add(s.trim());
+                    }
+                }
+            }
+            out.add(new ModuleOverride(ov.path().trim(), ov.hidden() ? "" : ov.section().trim(), cleanSubs, ov.hidden()));
+        }
+        return out;
     }
 
     String toJson() {
@@ -209,6 +252,52 @@ public final class SkyHubConfig {
 
     public Set<String> favoriteMods() {
         return Collections.unmodifiableSet(favoriteMods);
+    }
+
+    public List<ModuleOverride> moduleOverrides() {
+        return Collections.unmodifiableList(moduleOverrides);
+    }
+
+    public void setModuleOverride(String path, String section, List<String> subsections) {
+        if (path == null || path.isBlank() || section == null || section.isBlank()) return;
+        String cleanPath = path.trim();
+        removeModuleOverride(cleanPath);
+        List<String> cleanSubs = new ArrayList<>();
+        if (subsections != null) {
+            for (String s : subsections) {
+                if (s != null && !s.isBlank()) {
+                    cleanSubs.add(s.trim());
+                }
+            }
+        }
+        moduleOverrides.add(new ModuleOverride(cleanPath, section.trim(), cleanSubs, false));
+    }
+
+    public void hideModuleOverride(String path) {
+        if (path == null || path.isBlank()) return;
+        String cleanPath = path.trim();
+        removeModuleOverride(cleanPath);
+        moduleOverrides.add(new ModuleOverride(cleanPath, "", List.of(), true));
+    }
+
+    public boolean removeModuleOverride(String path) {
+        if (path == null || path.isBlank()) return false;
+        String target = normalizeOverrideKey(path);
+        return moduleOverrides.removeIf(ov -> normalizeOverrideKey(ov.path()).equals(target));
+    }
+
+    public int clearModuleOverrides() {
+        int count = moduleOverrides.size();
+        moduleOverrides.clear();
+        return count;
+    }
+
+    private static String normalizeOverrideKey(String path) {
+        String s = path.trim().toLowerCase(java.util.Locale.ROOT);
+        if (s.endsWith(".*") && s.length() > 2) {
+            s = s.substring(0, s.length() - 2).trim();
+        }
+        return s;
     }
 
     public String customMenuFile() {

@@ -1,5 +1,8 @@
 package dev.skyhub;
 
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.skyhub.adapter.fallback.FallbackModMenuAdapter;
 import dev.skyhub.adapter.framework.MeowddingOverlayAdapter;
 import dev.skyhub.adapter.framework.MidnightLibAdapter;
@@ -9,9 +12,12 @@ import dev.skyhub.adapter.mod.SboAdapter;
 import dev.skyhub.adapter.mod.SkyHanniAdapter;
 import dev.skyhub.adapter.mod.SkyblockerAdapter;
 import dev.skyhub.adapter.mod.StellaAdapter;
+import dev.skyhub.config.CustomMenuLayout;
 import dev.skyhub.config.CustomMenuManager;
+import dev.skyhub.config.ModuleCommand;
 import dev.skyhub.config.SkyHubConfig;
 import dev.skyhub.debug.MenuTreeDumper;
+import dev.skyhub.model.SettingEntry;
 import dev.skyhub.registry.UnifiedRegistry;
 import dev.skyhub.ui.SkyHubModsScreen;
 import dev.skyhub.ui.SkyHubScreen;
@@ -29,6 +35,12 @@ import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * SkyHub client entrypoint for SkyBlock Enhanced 5.4.9–5.4.15+ (Minecraft 26.2 / Fabric).
@@ -141,6 +153,14 @@ public final class SkyHubClient implements ClientModInitializer {
                     mc.execute(() -> mc.gui.setScreen(new SkyHubModsScreen(null)));
                     return 1;
                 }))
+                .then(ClientCommands.literal("module")
+                    .executes(ctx -> executeModuleCommand(ctx.getSource(), ""))
+                    .then(ClientCommands.argument("args", StringArgumentType.greedyString())
+                        .suggests((ctx, builder) -> suggestModuleArgs(builder))
+                        .executes(ctx -> executeModuleCommand(
+                            ctx.getSource(),
+                            StringArgumentType.getString(ctx, "args")
+                        ))))
                 .then(ClientCommands.literal("reload").executes(ctx -> {
                     CustomMenuManager.getInstance().reload();
                     UnifiedRegistry.getInstance().refresh();
@@ -178,5 +198,206 @@ public final class SkyHubClient implements ClientModInitializer {
             source.sendFeedback(Component.literal("\u00A7c[SkyHub]\u00A7r Dump failed: " + t.getMessage()));
             return 0;
         }
+    }
+
+    private int executeModuleCommand(
+        net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source,
+        String rawArgs
+    ) {
+        ModuleCommand.Parsed parsed = ModuleCommand.parse(rawArgs);
+        SkyHubConfig cfg = SkyHubConfig.get();
+
+        switch (parsed.action()) {
+            case INVALID -> {
+                source.sendFeedback(Component.literal("\u00A7c[SkyHub]\u00A7r " + parsed.error()));
+                return 0;
+            }
+            case LIST -> {
+                List<SkyHubConfig.ModuleOverride> list = cfg.moduleOverrides();
+                if (list.isEmpty()) {
+                    source.sendFeedback(Component.literal(
+                        "\u00A7b[SkyHub]\u00A7r No module overrides set. Usage: \u00A7e/skyhub module <path> <section> [subsection]\u00A7r, \u00A7ehide <path>\u00A7r, \u00A7eremove <path>\u00A7r, \u00A7ereset\u00A7r"
+                    ));
+                } else {
+                    source.sendFeedback(Component.literal(
+                        "\u00A7b[SkyHub]\u00A7r Module overrides (" + list.size() + "):"
+                    ));
+                    for (SkyHubConfig.ModuleOverride ov : list) {
+                        source.sendFeedback(Component.literal(
+                            "  \u00A7e" + ov.path() + "\u00A7r \u2192 \u00A7a" + ov.targetDisplay()
+                        ));
+                    }
+                }
+                return 1;
+            }
+            case RESET -> {
+                int removed = cfg.clearModuleOverrides();
+                SkyHubConfig.save();
+                source.sendFeedback(Component.literal(
+                    "\u00A7b[SkyHub]\u00A7r Cleared " + removed + " module override" + (removed == 1 ? "" : "s") + "."
+                ));
+                return 1;
+            }
+            case REMOVE -> {
+                boolean removed = cfg.removeModuleOverride(parsed.path());
+                if (removed) {
+                    SkyHubConfig.save();
+                    source.sendFeedback(Component.literal(
+                        "\u00A7b[SkyHub]\u00A7r Removed override for \u00A7e" + parsed.path() + "\u00A7r."
+                    ));
+                    return 1;
+                }
+                source.sendFeedback(Component.literal(
+                    "\u00A7c[SkyHub]\u00A7r No module override found for \u00A7e" + parsed.path() + "\u00A7r."
+                ));
+                return 0;
+            }
+            case HIDE -> {
+                UnifiedRegistry.getInstance().ensureInitialized();
+                cfg.hideModuleOverride(parsed.path());
+                SkyHubConfig.save();
+                int matched = countMatchingSettings(parsed.path());
+                source.sendFeedback(Component.literal(
+                    "\u00A7b[SkyHub]\u00A7r Hidden \u00A7e" + parsed.path() + "\u00A7r (" + matched + " settings matched)."
+                ));
+                return 1;
+            }
+            case PLACE -> {
+                UnifiedRegistry.getInstance().ensureInitialized();
+                cfg.setModuleOverride(parsed.path(), parsed.section(), parsed.subsections());
+                String modId = ModuleCommand.extractModId(parsed.path());
+                boolean autoEnabled = false;
+                if (modId != null && UnifiedRegistry.getInstance().mod(modId) != null && !cfg.isModEnabled(modId)) {
+                    cfg.setModEnabled(modId, true);
+                    autoEnabled = true;
+                }
+                SkyHubConfig.save();
+
+                int matched = countMatchingSettings(parsed.path());
+                String suffix = autoEnabled ? " (enabled mod '" + modId + "')" : "";
+                if (matched > 0) {
+                    source.sendFeedback(Component.literal(
+                        "\u00A7b[SkyHub]\u00A7r Moved \u00A7e" + parsed.path() + "\u00A7r \u2192 \u00A7a"
+                            + parsed.targetDisplay() + "\u00A7r (" + matched + " settings matched)" + suffix
+                    ));
+                } else {
+                    source.sendFeedback(Component.literal(
+                        "\u00A7b[SkyHub]\u00A7r Saved \u00A7e" + parsed.path() + "\u00A7r \u2192 \u00A7a"
+                            + parsed.targetDisplay() + "\u00A7r \u00A77(0 currently loaded settings matched)" + suffix
+                    ));
+                }
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    private static int countMatchingSettings(String path) {
+        int count = 0;
+        for (SettingEntry entry : UnifiedRegistry.getInstance().settings()) {
+            if (CustomMenuManager.matchPathSpecificity(path, entry) > 0) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static CompletableFuture<Suggestions> suggestModuleArgs(SuggestionsBuilder builder) {
+        String remaining = builder.getRemaining();
+        List<ModuleCommand.Token> tokens = ModuleCommand.tokenize(remaining);
+        boolean trailingSpace = !remaining.isEmpty() && Character.isWhitespace(remaining.charAt(remaining.length() - 1));
+        int activeIdx = trailingSpace ? tokens.size() : Math.max(0, tokens.size() - 1);
+        int tokenStart = trailingSpace ? remaining.length() : (tokens.isEmpty() ? 0 : tokens.getLast().startOffset());
+        String prefix = trailingSpace ? "" : (tokens.isEmpty() ? "" : tokens.getLast().value());
+        String prefixLower = prefix.toLowerCase(Locale.ROOT);
+
+        SuggestionsBuilder sub = builder.createOffset(builder.getStart() + tokenStart);
+        UnifiedRegistry.getInstance().ensureInitialized();
+        SkyHubConfig cfg = SkyHubConfig.get();
+
+        if (activeIdx == 0) {
+            for (String cmd : List.of("list", "hide", "remove", "reset")) {
+                if (cmd.startsWith(prefixLower)) {
+                    sub.suggest(cmd);
+                }
+            }
+            for (String candidate : collectKnownModulePathSuggestions()) {
+                if (candidate.toLowerCase(Locale.ROOT).startsWith(prefixLower)) {
+                    sub.suggest(candidate);
+                }
+            }
+            return sub.buildFuture();
+        }
+
+        String firstLower = tokens.getFirst().value().toLowerCase(Locale.ROOT);
+        if (activeIdx == 1 && (firstLower.equals("remove") || firstLower.equals("rm") || firstLower.equals("delete"))) {
+            for (SkyHubConfig.ModuleOverride ov : cfg.moduleOverrides()) {
+                if (ov.path().toLowerCase(Locale.ROOT).startsWith(prefixLower)) {
+                    sub.suggest(ov.path());
+                }
+            }
+            return sub.buildFuture();
+        }
+        if (activeIdx == 1 && firstLower.equals("hide")) {
+            for (String candidate : collectKnownModulePathSuggestions()) {
+                if (candidate.toLowerCase(Locale.ROOT).startsWith(prefixLower)) {
+                    sub.suggest(candidate);
+                }
+            }
+            return sub.buildFuture();
+        }
+
+        CustomMenuLayout base = cfg.hasCustomMenu()
+            ? java.util.Optional.ofNullable(CustomMenuManager.getInstance().findByFileName(cfg.customMenuFile()))
+                .map(CustomMenuManager.LoadedMenu::layout)
+                .orElseGet(CustomMenuManager::defaultLayout)
+            : CustomMenuManager.defaultLayout();
+        CustomMenuLayout activeLayout = CustomMenuManager.applyOverrides(base, cfg.moduleOverrides());
+
+        if (activeIdx == 1) {
+            for (CustomMenuLayout.ExplicitSection sec : activeLayout.explicitSections) {
+                if (sec.devOnly && !CustomMenuManager.isDebugLaunch()) continue;
+                String tok = ModuleCommand.toHyphenToken(sec.title);
+                if (tok.toLowerCase(Locale.ROOT).startsWith(prefixLower)) {
+                    sub.suggest(tok);
+                }
+            }
+            return sub.buildFuture();
+        }
+
+        if (activeIdx == 2 && tokens.size() >= 2) {
+            String secArg = ModuleCommand.formatUnquotedLabel(tokens.get(1).value());
+            CustomMenuLayout.ExplicitSection sec = CustomMenuManager.findTopSection(activeLayout.explicitSections, secArg);
+            if (sec != null && sec.items != null) {
+                for (CustomMenuLayout.ExplicitItem item : sec.items) {
+                    if (item instanceof CustomMenuLayout.SubsectionRef subRef) {
+                        String tok = ModuleCommand.toHyphenToken(subRef.section().title);
+                        if (tok.toLowerCase(Locale.ROOT).startsWith(prefixLower)) {
+                            sub.suggest(tok);
+                        }
+                    }
+                }
+            }
+        }
+        return sub.buildFuture();
+    }
+
+    private static Set<String> collectKnownModulePathSuggestions() {
+        Set<String> out = new LinkedHashSet<>();
+        for (SettingEntry s : UnifiedRegistry.getInstance().settings()) {
+            String mp = s.modulePath();
+            if (mp == null || mp.isBlank()) continue;
+            out.add(mp);
+            out.add(mp + ".*");
+            int firstDot = mp.indexOf('.');
+            if (firstDot > 0) {
+                int secondDot = mp.indexOf('.', firstDot + 1);
+                if (secondDot > 0) {
+                    String catPath = mp.substring(0, secondDot);
+                    out.add(catPath + ".*");
+                }
+            }
+        }
+        return out;
     }
 }

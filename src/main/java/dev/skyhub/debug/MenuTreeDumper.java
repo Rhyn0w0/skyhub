@@ -69,9 +69,10 @@ public final class MenuTreeDumper {
         CustomMenuManager.LoadedMenu activeCustom = cfg.hasCustomMenu()
             ? CustomMenuManager.getInstance().findByFileName(cfg.customMenuFile())
             : null;
-        CustomMenuLayout layout = activeCustom != null
+        CustomMenuLayout baseLayout = activeCustom != null
             ? activeCustom.layout()
             : CustomMenuManager.defaultLayout();
+        CustomMenuLayout layout = CustomMenuManager.applyOverrides(baseLayout, cfg.moduleOverrides());
         String layoutName = activeCustom != null
             ? activeCustom.displayName() + " (" + activeCustom.fileName() + ")"
             : "Default (bundled)";
