@@ -44,16 +44,16 @@ public final class FallbackModMenuAdapter implements ModAdapter {
     public void collect(AdapterContext ctx) {
         Map<String, Function<Screen, Screen>> modMenuFactories = discoverModMenuFactories();
 
-        // 1. Register every mod that has a ModMenu screen OR is in our SkyBlock Enhanced catalog
+        // 1. Register every mod that has a ModMenu screen, a known native command, or was indexed by another adapter
         for (ModContainer container : FabricLoader.getInstance().getAllMods()) {
             String modId = container.getMetadata().getId();
             if (shouldIgnore(modId)) continue;
 
             boolean hasModMenu = modMenuFactories.containsKey(modId);
-            boolean isSkyBlock = ModCatalog.isSkyBlockMod(modId);
+            boolean hasCommand = ModCatalog.hasNativeCommand(modId);
             boolean alreadyTracked = ctx.mods().containsKey(modId);
 
-            if (!hasModMenu && !isSkyBlock && !alreadyTracked) {
+            if (!hasModMenu && !hasCommand && !alreadyTracked) {
                 continue;
             }
 

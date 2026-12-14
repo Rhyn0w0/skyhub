@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -173,28 +174,32 @@ public final class SkyHubScreen extends Screen {
     private void rebuildFilteredViews(boolean resetExpansion) {
         UnifiedRegistry reg = UnifiedRegistry.getInstance();
         SkyHubConfig cfg = SkyHubConfig.get();
-        boolean onlySkyBlock = cfg.onlySkyBlockMods();
 
         activeCustomMenu = cfg.hasCustomMenu()
             ? CustomMenuManager.getInstance().findByFileName(cfg.customMenuFile())
             : null;
 
-        // Build visible mods list
+        // Build visible mods list (enabled mods only, favorited mods pinned to top)
         List<ModEntry> modsOut = new ArrayList<>();
         for (ModEntry m : reg.mods()) {
-            if (onlySkyBlock && !m.isSkyBlockMod()) continue;
+            if (!cfg.isModEnabled(m.modId())) continue;
             modsOut.add(m);
         }
+        modsOut.sort(Comparator
+            .comparing((ModEntry m) -> !cfg.isModFavorite(m.modId()))
+            .thenComparing((ModEntry m) -> m.settingCount() == 0 && m.hudWidgetCount() == 0)
+            .thenComparingInt(ModEntry::sortPriority)
+            .thenComparing(ModEntry::displayName, String.CASE_INSENSITIVE_ORDER));
         visibleMods = modsOut;
 
         if (scopedModId != null && visibleMods.stream().noneMatch(m -> m.modId().equals(scopedModId))) {
             scopedModId = null;
         }
 
-        // Collect all scoped settings once
+        // Collect all enabled-mod settings once
         List<SettingEntry> scopedSettings = new ArrayList<>();
         for (SettingEntry s : reg.settings()) {
-            if (onlySkyBlock && !ModCatalog.isSkyBlockMod(s.modId())) continue;
+            if (!cfg.isModEnabled(s.modId())) continue;
             scopedSettings.add(s);
         }
         scopedTotalSettings = scopedSettings.size();
@@ -228,7 +233,8 @@ public final class SkyHubScreen extends Screen {
             }
 
             if (searching) {
-                filteredSettings = reg.search(new FuzzySearchIndex.FilterOptions(query, scopedModId, onlySkyBlock));
+                filteredSettings = reg.search(new FuzzySearchIndex.FilterOptions(
+                    query, scopedModId, cfg.disabledMods(), cfg.favoriteMods()));
                 sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, false, (String) null);
             } else {
                 List<SettingEntry> chosen = new ArrayList<>();
@@ -270,7 +276,8 @@ public final class SkyHubScreen extends Screen {
             }
 
             if (searching) {
-                List<SettingEntry> rawMatches = reg.search(new FuzzySearchIndex.FilterOptions(query, null, onlySkyBlock));
+                List<SettingEntry> rawMatches = reg.search(new FuzzySearchIndex.FilterOptions(
+                    query, null, cfg.disabledMods(), cfg.favoriteMods()));
                 if (!hiddenSettingIds.isEmpty()) {
                     filteredSettings = rawMatches.stream().filter(s -> !hiddenSettingIds.contains(s.id())).toList();
                 } else {
@@ -439,13 +446,20 @@ public final class SkyHubScreen extends Screen {
         );
         g.fill(brandDropX + 1, pillY + 2, brandDropX + 4, pillY + 18, brandAccent);
         String brandText = scopedMod != null ? scopedMod.displayName() : "SKYHUB";
+        boolean brandFav = scopedMod != null && SkyHubConfig.get().isModFavorite(scopedMod.modId());
         String arrow = modDropdownOpen ? "\u25B4" : "\u25BE";
         int arrowW = font.width(arrow);
         g.text(font, arrow, brandDropX + brandDropW - 6 - arrowW, pillY + 6,
             (modDropdownOpen || brandHovered) ? brandAccent : SkyHubTheme.TEXT_MUTED, false);
-        int maxBrandW = Math.max(40, brandDropW - 18 - arrowW);
+        int textStartX = brandDropX + 9;
+        if (brandFav) {
+            String star = "\u2605";
+            g.text(font, star, textStartX, pillY + 6, SkyHubTheme.ACCENT_AMBER, false);
+            textStartX += font.width(star) + 3;
+        }
+        int maxBrandW = Math.max(40, brandDropX + brandDropW - 9 - arrowW - textStartX);
         String drawnBrand = SkyHubTheme.truncate(font, brandText, maxBrandW);
-        g.text(font, drawnBrand, brandDropX + 9, pillY + 6,
+        g.text(font, drawnBrand, textStartX, pillY + 6,
             scopedMod != null ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.ACCENT_CYAN, true);
         if (scopedMod == null) {
             String ver = skyHubVersionLabel();
@@ -454,7 +468,7 @@ public final class SkyHubScreen extends Screen {
                 int verAvail = maxBrandW - brandW - 5;
                 if (verAvail >= 18) {
                     g.text(font, SkyHubTheme.truncate(font, ver, verAvail),
-                        brandDropX + 9 + brandW + 5, pillY + 6, SkyHubTheme.TEXT_MUTED, false);
+                        textStartX + brandW + 5, pillY + 6, SkyHubTheme.TEXT_MUTED, false);
                 }
             }
         }
@@ -533,10 +547,14 @@ public final class SkyHubScreen extends Screen {
 
         int y = dy + 4 - (int) modDropdownScroll;
         int totalItems = 1 + visibleMods.size();
+        SkyHubConfig cfg = SkyHubConfig.get();
 
         for (int i = 0; i < totalItems; i++) {
             boolean isSkyHub = (i == 0);
             ModEntry mod = isSkyHub ? null : visibleMods.get(i - 1);
+            boolean isFavorite = mod != null && cfg.isModFavorite(mod.modId());
+            boolean nextIsNonFavorite = isFavorite && i + 1 < totalItems
+                && !cfg.isModFavorite(visibleMods.get(i).modId());
 
             if (y + DROPDOWN_ROW_H >= dy && y <= dy + dh) {
                 boolean selected = isSkyHub ? !isScopedToMod() : mod.modId().equals(scopedModId);
@@ -562,13 +580,20 @@ public final class SkyHubScreen extends Screen {
                 int countW = font.width(countText);
                 g.text(font, countText, dx + dw - 8 - countW, y + 6, SkyHubTheme.TEXT_MUTED, false);
 
+                int labelX = dx + 14;
+                if (isFavorite) {
+                    String star = "\u2605";
+                    g.text(font, star, labelX, y + 6, SkyHubTheme.ACCENT_AMBER, false);
+                    labelX += font.width(star) + 3;
+                }
+
                 String label = isSkyHub ? "SKYHUB" : mod.displayName();
-                int maxW = dw - 24 - countW;
+                int maxW = Math.max(24, dx + dw - 10 - countW - labelX);
                 String drawnLabel = SkyHubTheme.truncate(font, label, maxW);
                 g.text(
                     font,
                     drawnLabel,
-                    dx + 14,
+                    labelX,
                     y + 6,
                     isSkyHub ? SkyHubTheme.ACCENT_CYAN : (selected ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.TEXT_SECONDARY),
                     isSkyHub || selected
@@ -580,13 +605,13 @@ public final class SkyHubScreen extends Screen {
                         int verAvail = maxW - labelW - 5;
                         if (verAvail >= 18) {
                             g.text(font, SkyHubTheme.truncate(font, ver, verAvail),
-                                dx + 14 + labelW + 5, y + 6, SkyHubTheme.TEXT_MUTED, false);
+                                labelX + labelW + 5, y + 6, SkyHubTheme.TEXT_MUTED, false);
                         }
                     }
                 }
             }
 
-            if (isSkyHub && totalItems > 1) {
+            if ((isSkyHub && totalItems > 1) || nextIsNonFavorite) {
                 g.horizontalLine(dx + 6, dx + dw - 6, y + DROPDOWN_ROW_H - 1, SkyHubTheme.BORDER_MUTED);
             }
             y += DROPDOWN_ROW_H;
@@ -1216,8 +1241,10 @@ public final class SkyHubScreen extends Screen {
         g.horizontalLine(panelX, panelX + panelW - 1, fy, SkyHubTheme.BORDER_SUBTLE);
 
         UnifiedRegistry reg = UnifiedRegistry.getInstance();
+        SkyHubConfig cfg = SkyHubConfig.get();
+        long enabledHuds = reg.hudWidgets().stream().filter(w -> cfg.isModEnabled(w.modId())).count();
         String left = filteredSettings.size() + " settings  \u00B7  " + scopedTotalSettings + " total  \u00B7  "
-            + reg.hudWidgets().size() + " HUDs";
+            + enabledHuds + " HUDs";
         g.text(font, left, panelX + 10, fy + 7, SkyHubTheme.TEXT_MUTED, false);
 
         if (System.currentTimeMillis() < toastExpiresAt && !toastMessage.isBlank()) {

@@ -12,9 +12,16 @@
   "skyhub.hud.reset": "Reset Selected",
   "skyhub.hud.show_hidden": "Show Hidden",
   "skyhub.settings.open_hub": "Open Settings Hub...",
+  "skyhub.settings.skyhub_mods": "SkyHub Mods...",
   "skyhub.settings.open_hud": "Open HUD Canvas...",
   "skyhub.settings.open_menus_folder": "Open Menus Folder",
   "skyhub.settings.report_bugs": "Report Bugs",
   "skyhub.settings.source": "Source",
-  "skyhub.settings.modrinth": "Modrinth"
+  "skyhub.settings.modrinth": "Modrinth",
+  "skyhub.mods.title": "SkyHub Mods",
+  "skyhub.mods.search": "Search mods...",
+  "skyhub.mods.enable_all": "Enable All",
+  "skyhub.mods.disable_all": "Disable All",
+  "skyhub.mods.enable_shown": "Enable Shown",
+  "skyhub.mods.disable_shown": "Disable Shown"
 }

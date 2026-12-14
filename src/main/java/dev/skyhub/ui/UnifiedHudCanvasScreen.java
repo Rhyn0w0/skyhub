@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -130,6 +131,11 @@ public final class UnifiedHudCanvasScreen extends Screen {
     }
 
     private void rebuildVisibleWidgets() {
+        SkyHubConfig cfg = SkyHubConfig.get();
+        if (filterModId != null && !cfg.isModEnabled(filterModId)) {
+            filterModId = null;
+        }
+
         List<HudWidget> all = UnifiedRegistry.getInstance().hudWidgets();
 
         Map<String, String> modNames = new LinkedHashMap<>();
@@ -145,6 +151,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
 
         List<HudWidget> filtered = new ArrayList<>();
         for (HudWidget w : all) {
+            if (!cfg.isModEnabled(w.modId())) continue;
             FeatureCategory wType = FeatureCategory.classify(w);
             boolean modOk = filterModId == null || filterModId.equals(w.modId());
             boolean typeOk = filterType == null || wType == filterType;
@@ -172,11 +179,18 @@ public final class UnifiedHudCanvasScreen extends Screen {
             }
         }
 
+        List<Map.Entry<String, String>> sortedMods = new ArrayList<>(modNames.entrySet());
+        sortedMods.sort(Comparator
+            .comparing((Map.Entry<String, String> e) -> !cfg.isModFavorite(e.getKey()))
+            .thenComparingInt(e -> ModCatalog.sortPriority(e.getKey()))
+            .thenComparing(Map.Entry::getValue, String.CASE_INSENSITIVE_ORDER));
+
         List<DropdownItem> modItems = new ArrayList<>();
         modItems.add(new DropdownItem(null, null, null, "All Mods", totalForModMenu, SkyHubTheme.ACCENT_CYAN));
-        for (Map.Entry<String, String> e : modNames.entrySet()) {
+        for (Map.Entry<String, String> e : sortedMods) {
+            String display = cfg.isModFavorite(e.getKey()) ? ("\u2605 " + e.getValue()) : e.getValue();
             modItems.add(new DropdownItem(
-                e.getKey(), null, null, e.getValue(),
+                e.getKey(), null, null, display,
                 modCounts.getOrDefault(e.getKey(), 0),
                 ModCatalog.accentColor(e.getKey())
             ));

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Multi-signal fuzzy search engine over normalized SettingEntry items.
@@ -17,8 +18,18 @@ public final class FuzzySearchIndex {
     public record FilterOptions(
         String query,
         String selectedModId,
-        boolean onlySkyBlockMods
-    ) {}
+        Set<String> disabledModIds,
+        Set<String> favoriteModIds
+    ) {
+        public FilterOptions(String query, String selectedModId) {
+            this(query, selectedModId, Set.of(), Set.of());
+        }
+
+        public FilterOptions {
+            disabledModIds = disabledModIds == null ? Set.of() : disabledModIds;
+            favoriteModIds = favoriteModIds == null ? Set.of() : favoriteModIds;
+        }
+    }
 
     public record SearchMatch(SettingEntry entry, int score) {}
 
@@ -37,7 +48,7 @@ public final class FuzzySearchIndex {
                 && !opts.selectedModId().equals(entry.modId())) {
                 continue;
             }
-            if (opts.onlySkyBlockMods() && !ModCatalog.isSkyBlockMod(entry.modId())) {
+            if (opts.disabledModIds().contains(entry.modId())) {
                 continue;
             }
 
@@ -49,19 +60,24 @@ public final class FuzzySearchIndex {
 
             int score = scoreEntry(entry, rawQuery, tokens);
             if (score > 0) {
+                if (opts.favoriteModIds().contains(entry.modId())) {
+                    score += 30;
+                }
                 matches.add(new SearchMatch(entry, score));
             }
         }
 
         if (tokens.length == 0) {
             matches.sort(Comparator
-                .comparingInt((SearchMatch m) -> ModCatalog.sortPriority(m.entry().modId()))
+                .comparing((SearchMatch m) -> !opts.favoriteModIds().contains(m.entry().modId()))
+                .thenComparingInt(m -> ModCatalog.sortPriority(m.entry().modId()))
                 .thenComparing(m -> m.entry().modName(), String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(m -> m.entry().category(), String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(m -> m.entry().name(), String.CASE_INSENSITIVE_ORDER));
         } else {
             matches.sort(Comparator
                 .comparingInt(SearchMatch::score).reversed()
+                .thenComparing((SearchMatch m) -> !opts.favoriteModIds().contains(m.entry().modId()))
                 .thenComparingInt(m -> ModCatalog.sortPriority(m.entry().modId()))
                 .thenComparing(m -> m.entry().name(), String.CASE_INSENSITIVE_ORDER));
         }

@@ -78,11 +78,10 @@ public final class UnifiedRegistry {
             m.setHudWidgetCount(hudCounts.getOrDefault(m.modId(), 0));
         }
 
-        // Sort: SkyBlock mods first (by curated priority), then mods with indexed settings, then alphabetical
+        // Sort: mods with indexed settings/HUDs first, then curated priority, then alphabetical
         modList.sort(Comparator
-            .comparing((ModEntry m) -> !m.isSkyBlockMod())
+            .comparing((ModEntry m) -> m.settingCount() == 0 && m.hudWidgetCount() == 0)
             .thenComparingInt(ModEntry::sortPriority)
-            .thenComparing((ModEntry m) -> m.settingCount() == 0 && m.hudWidgetCount() == 0)
             .thenComparing(ModEntry::displayName, String.CASE_INSENSITIVE_ORDER));
 
         Map<String, ModEntry> byId = new HashMap<>();
