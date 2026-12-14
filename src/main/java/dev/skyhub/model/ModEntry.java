@@ -13,7 +13,6 @@ public final class ModEntry {
     private final String version;
     private final int accentColor;
     private final int sortPriority;
-    private final boolean skyBlockMod;
 
     private String adapterName = "Fallback";
     private AdapterHealth health = AdapterHealth.FALLBACK_ONLY;
@@ -32,7 +31,6 @@ public final class ModEntry {
         this.version = version != null ? version : "";
         this.accentColor = ModCatalog.accentColor(modId);
         this.sortPriority = ModCatalog.sortPriority(modId);
-        this.skyBlockMod = ModCatalog.isSkyBlockMod(modId);
         this.nativeConfigCommand = ModCatalog.nativeConfigCommand(modId);
         this.nativeHudCommand = ModCatalog.nativeHudCommand(modId);
     }
@@ -42,7 +40,6 @@ public final class ModEntry {
     public String version() { return version; }
     public int accentColor() { return accentColor; }
     public int sortPriority() { return sortPriority; }
-    public boolean isSkyBlockMod() { return skyBlockMod; }
     public String shortLabel() { return ModCatalog.shortLabel(modId, displayName); }
 
     public String adapterName() { return adapterName; }

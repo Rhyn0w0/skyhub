@@ -3,6 +3,8 @@ package dev.skyhub.ui;
 import dev.skyhub.SkyHubClient;
 import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
+import dev.skyhub.model.ModEntry;
+import dev.skyhub.registry.UnifiedRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -38,7 +40,7 @@ public final class SkyHubSettingsScreen extends Screen {
     private final String modVersion;
 
     private Button groupModeButton;
-    private Button modScopeButton;
+    private Button skyHubModsButton;
     private Button hudSnapButton;
 
     public SkyHubSettingsScreen(Screen parent) {
@@ -53,6 +55,7 @@ public final class SkyHubSettingsScreen extends Screen {
     @Override
     protected void init() {
         CustomMenuManager.getInstance().reload();
+        UnifiedRegistry.getInstance().ensureInitialized();
 
         int left = (width - FULL_WIDTH) / 2;
         int right = left + HALF_WIDTH + GAP;
@@ -67,7 +70,7 @@ public final class SkyHubSettingsScreen extends Screen {
             btn -> minecraft.gui.setScreen(new SkyHubScreen(this))
         ).bounds(left, startY, FULL_WIDTH, BUTTON_HEIGHT).build());
 
-        // Row 1: Menu Layout (Feature Type / Mod / Custom JSONs) | Mod Scope (SkyBlock / All Mods)
+        // Row 1: Menu Layout (Default / Custom JSONs) | SkyHub Mods...
         int y1 = startY + ROW_STEP;
         groupModeButton = addRenderableWidget(Button.builder(
             menuLayoutLabel(cfg),
@@ -78,13 +81,9 @@ public final class SkyHubSettingsScreen extends Screen {
             }
         ).bounds(left, y1, HALF_WIDTH, BUTTON_HEIGHT).build());
 
-        modScopeButton = addRenderableWidget(Button.builder(
-            modScopeLabel(cfg),
-            btn -> {
-                cfg.setOnlySkyBlockMods(!cfg.onlySkyBlockMods());
-                SkyHubConfig.save();
-                btn.setMessage(modScopeLabel(cfg));
-            }
+        skyHubModsButton = addRenderableWidget(Button.builder(
+            skyHubModsLabel(cfg),
+            btn -> minecraft.gui.setScreen(new SkyHubModsScreen(this))
         ).bounds(right, y1, HALF_WIDTH, BUTTON_HEIGHT).build());
 
         // Row 2: HUD Snapping | Open HUD Canvas...
@@ -196,8 +195,16 @@ public final class SkyHubSettingsScreen extends Screen {
         return Component.literal("Menu: Default");
     }
 
-    private static Component modScopeLabel(SkyHubConfig cfg) {
-        return Component.literal("Mods: " + (cfg.onlySkyBlockMods() ? "SkyBlock" : "All"));
+    private static Component skyHubModsLabel(SkyHubConfig cfg) {
+        List<ModEntry> all = UnifiedRegistry.getInstance().mods();
+        if (all.isEmpty()) {
+            return Component.translatable("skyhub.settings.skyhub_mods");
+        }
+        int enabled = 0;
+        for (ModEntry m : all) {
+            if (cfg.isModEnabled(m.modId())) enabled++;
+        }
+        return Component.literal("SkyHub Mods (" + enabled + "/" + all.size() + ")");
     }
 
     private static Component hudSnapLabel(SkyHubConfig cfg) {

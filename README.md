@@ -18,7 +18,7 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
   - Drag corner handles to resize smoothly, drag widgets with snap-to-edge / snap-to-center / snap-to-widget guides (hold `Shift` to bypass snapping), nudge with arrow keys (`Shift` + arrows for 5px), and right-click to toggle ON/OFF.
   - Hover the `?` toolbar button anytime for a quick controls reference.
 - **Skyblocker-Style Mod Settings (`/skyhub settings` or ModMenu)**
-  - Native vanilla Minecraft UI with full resource/texture pack support for configuring SkyHub's own preferences (`Menu: Default` or custom files from `config/skyhub/menus/`, `SkyBlock / All Mods`, `HUD Snap`), opening the `config/skyhub/menus/` folder, and quick project links.
+  - Native vanilla Minecraft UI with full resource/texture pack support for configuring SkyHub's own preferences (`Menu: Default` or custom files from `config/skyhub/menus/`, **SkyHub Mods** per-mod ON/OFF toggles & star favorites, `HUD Snap`), opening the `config/skyhub/menus/` folder, and quick project links.
 - **Custom JSONC Menu Layouts (`config/skyhub/menus/`) & [Live Web Editor](https://rhyn0w0.github.io/skyhub/)**
   - Drop custom `.json` / `.jsonc` menu files (with `//` comments & trailing commas supported) into `config/skyhub/menus/` and select them in `/skyhub settings` — hot-reloadable in-game via the Reload button or `/skyhub reload`.
   - Try the **[Interactive Menu Preview & Config Editor](https://rhyn0w0.github.io/skyhub/)** in your browser (also supports loading your own `/skyhub dump` `menu-tree.json`) to edit, validate, and download a ready-to-drop `.jsonc` menu file.
@@ -68,5 +68,6 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
 - `/skyhub`, `/skyhub config`, or `/shhub` — Open Settings Hub
 - `/skyhub hud` — Open Unified HUD Canvas
 - `/skyhub settings` — Open SkyHub's own mod settings (also via ModMenu)
+- `/skyhub mods` — Open SkyHub Mods to toggle and favorite individual mods
 - `/skyhub reload` — Re-index all live mod registries & custom menus
 - `/skyhub dump` — Dump evaluated menu tree (`menu-tree.txt` & `menu-tree.json`) to `config/skyhub/debug/`

@@ -6,6 +6,7 @@ import dev.skyhub.model.SettingType;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,12 +40,12 @@ class FuzzySearchIndexTest {
             boolSetting("skyocean", "SkyOcean", "Fishing", "Sea Creature Tracker", "Tracks catches", true)
         );
 
-        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("odin term", null, true));
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("odin term", null));
         assertEquals(1, res.size());
         assertEquals("Terminal Solver", res.getFirst().name());
 
         // Short alias search ("sh farm")
-        var shRes = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("sh farm", null, true));
+        var shRes = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("sh farm", null));
         assertEquals(1, shRes.size());
         assertEquals("Farming Fortune Display", shRes.getFirst().name());
     }
@@ -57,10 +58,10 @@ class FuzzySearchIndexTest {
             boolSetting("odin", "Odin", "Dungeons", "Terminal Solver", "", true)
         );
 
-        var sbOnly = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", "skyblocker", true));
+        var sbOnly = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", "skyblocker"));
         assertEquals(2, sbOnly.size());
 
-        var sbQuery = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("secret", "skyblocker", true));
+        var sbQuery = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("secret", "skyblocker"));
         assertEquals(1, sbQuery.size());
         assertEquals("Secret Waypoints", sbQuery.getFirst().name());
     }
@@ -70,7 +71,7 @@ class FuzzySearchIndexTest {
         List<SettingEntry> entries = List.of(
             boolSetting("skyhanni", "SkyHanni", "Mining", "Powder Tracker", "Tracks gemstone powder", true)
         );
-        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("pwdr", null, true));
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("pwdr", null));
         assertEquals(1, res.size());
     }
 
@@ -80,8 +81,38 @@ class FuzzySearchIndexTest {
             boolSetting("feesh", "Feesh", "Economy", "Auction prices API", "Select auction API source", true),
             boolSetting("skyhanni", "SkyHanni", "Farming", "Medal Prices", "Shows Jacob auction medal value", true)
         );
-        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("auction prices api", null, true));
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("auction prices api", null));
         assertEquals(1, res.size());
         assertEquals("Auction prices API", res.getFirst().name());
+    }
+
+    @Test
+    void excludesDisabledModsAndIncludesArbitraryThirdPartyMods() {
+        List<SettingEntry> entries = List.of(
+            boolSetting("my_new_mod", "My New Mod", "General", "Auto Fish", "Custom third-party mod", true),
+            boolSetting("sodium", "Sodium", "Video", "VSync", "Video sync", true),
+            boolSetting("skyhanni", "SkyHanni", "Garden", "Pest Helper", "", true)
+        );
+
+        // No whitelist: brand-new mod is included by default; explicitly disabled mod is excluded
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", null, Set.of("sodium"), Set.of()));
+        assertEquals(2, res.size());
+        assertTrue(res.stream().anyMatch(e -> e.modId().equals("my_new_mod")));
+        assertTrue(res.stream().noneMatch(e -> e.modId().equals("sodium")));
+    }
+
+    @Test
+    void ranksFavoritedModsAheadOfEqualMatches() {
+        List<SettingEntry> entries = List.of(
+            boolSetting("skyhanni", "SkyHanni", "Dungeons", "Terminal Solver", "", true),
+            boolSetting("my_new_mod", "My New Mod", "Dungeons", "Terminal Solver", "", true)
+        );
+
+        var res = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("terminal solver", null, Set.of(), Set.of("my_new_mod")));
+        assertEquals(2, res.size());
+        assertEquals("my_new_mod", res.getFirst().modId());
+
+        var emptyQueryRes = FuzzySearchIndex.filter(entries, new FuzzySearchIndex.FilterOptions("", null, Set.of(), Set.of("my_new_mod")));
+        assertEquals("my_new_mod", emptyQueryRes.getFirst().modId());
     }
 }

@@ -65,7 +65,6 @@ public final class MenuTreeDumper {
         UnifiedRegistry reg = UnifiedRegistry.getInstance();
         reg.ensureInitialized();
         SkyHubConfig cfg = SkyHubConfig.get();
-        boolean onlySkyBlock = cfg.onlySkyBlockMods();
 
         CustomMenuManager.LoadedMenu activeCustom = cfg.hasCustomMenu()
             ? CustomMenuManager.getInstance().findByFileName(cfg.customMenuFile())
@@ -79,16 +78,17 @@ public final class MenuTreeDumper {
 
         List<ModEntry> scopedMods = new ArrayList<>();
         for (ModEntry m : reg.mods()) {
-            if (onlySkyBlock && !m.isSkyBlockMod()) continue;
+            if (!cfg.isModEnabled(m.modId())) continue;
             scopedMods.add(m);
         }
         List<SettingEntry> scopedSettings = new ArrayList<>();
         for (SettingEntry s : reg.settings()) {
-            if (onlySkyBlock && !ModCatalog.isSkyBlockMod(s.modId())) continue;
+            if (!cfg.isModEnabled(s.modId())) continue;
             scopedSettings.add(s);
         }
+        int enabledHuds = (int) reg.hudWidgets().stream().filter(w -> cfg.isModEnabled(w.modId())).count();
 
-        return dumpTo(outputDir, layoutName, layout, scopedMods, scopedSettings, reg.hudWidgets().size());
+        return dumpTo(outputDir, layoutName, layout, scopedMods, scopedSettings, enabledHuds);
     }
 
     /**

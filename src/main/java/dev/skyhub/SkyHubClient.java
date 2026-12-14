@@ -13,6 +13,7 @@ import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
 import dev.skyhub.debug.MenuTreeDumper;
 import dev.skyhub.registry.UnifiedRegistry;
+import dev.skyhub.ui.SkyHubModsScreen;
 import dev.skyhub.ui.SkyHubScreen;
 import dev.skyhub.ui.SkyHubSettingsScreen;
 import dev.skyhub.ui.UnifiedHudCanvasScreen;
@@ -133,6 +134,11 @@ public final class SkyHubClient implements ClientModInitializer {
                 .then(ClientCommands.literal("settings").executes(ctx -> {
                     Minecraft mc = Minecraft.getInstance();
                     mc.execute(() -> mc.gui.setScreen(new SkyHubSettingsScreen(null)));
+                    return 1;
+                }))
+                .then(ClientCommands.literal("mods").executes(ctx -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    mc.execute(() -> mc.gui.setScreen(new SkyHubModsScreen(null)));
                     return 1;
                 }))
                 .then(ClientCommands.literal("reload").executes(ctx -> {
