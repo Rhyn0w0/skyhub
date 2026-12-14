@@ -160,17 +160,13 @@ public final class SkyHubSettingsScreen extends Screen {
 
     private static void cycleMenuLayout(SkyHubConfig cfg) {
         List<CustomMenuManager.LoadedMenu> customMenus = CustomMenuManager.getInstance().menus();
+        if (customMenus.isEmpty()) {
+            cfg.setCustomMenuFile("");
+            return;
+        }
 
         if (!cfg.hasCustomMenu()) {
-            if (cfg.groupMode() == SkyHubConfig.GroupMode.BY_TYPE) {
-                cfg.setGroupMode(SkyHubConfig.GroupMode.BY_MOD);
-                return;
-            }
-            if (!customMenus.isEmpty()) {
-                cfg.setCustomMenuFile(customMenus.getFirst().fileName());
-                return;
-            }
-            cfg.setGroupMode(SkyHubConfig.GroupMode.BY_TYPE);
+            cfg.setCustomMenuFile(customMenus.getFirst().fileName());
             return;
         }
 
@@ -181,13 +177,11 @@ public final class SkyHubSettingsScreen extends Screen {
                     cfg.setCustomMenuFile(customMenus.get(i + 1).fileName());
                 } else {
                     cfg.setCustomMenuFile("");
-                    cfg.setGroupMode(SkyHubConfig.GroupMode.BY_TYPE);
                 }
                 return;
             }
         }
         cfg.setCustomMenuFile("");
-        cfg.setGroupMode(SkyHubConfig.GroupMode.BY_TYPE);
     }
 
     private static Component menuLayoutLabel(SkyHubConfig cfg) {
@@ -199,7 +193,7 @@ public final class SkyHubSettingsScreen extends Screen {
                 return Component.literal("Menu: " + name);
             }
         }
-        return Component.literal("Menu: " + cfg.groupMode().label());
+        return Component.literal("Menu: Default");
     }
 
     private static Component modScopeLabel(SkyHubConfig cfg) {

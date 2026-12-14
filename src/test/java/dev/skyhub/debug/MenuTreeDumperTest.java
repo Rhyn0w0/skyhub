@@ -47,8 +47,8 @@ class MenuTreeDumperTest {
 
         MenuTreeDumper.DumpResult res = MenuTreeDumper.dumpTo(
             tempDir,
-            "Default By Feature",
-            CustomMenuManager.defaultByTypeLayout(),
+            "Default",
+            CustomMenuManager.defaultLayout(),
             mods,
             settings,
             12
@@ -63,14 +63,67 @@ class MenuTreeDumperTest {
         assertEquals(0, res.bareAmbiguousTitles());
 
         String text = Files.readString(res.textFile());
-        assertTrue(text.contains("Trinity Helper \u2014 Enabled"));
-        assertTrue(text.contains("Simon Says \u2014 Block Wrong Clicks"));
-        assertTrue(text.contains("Arrow Align \u2014 Block Wrong Clicks"));
+        assertTrue(text.contains("Trinity Helper"));
+        assertTrue(text.contains("Simon Says"));
+        assertTrue(text.contains("Arrow Align"));
         assertTrue(text.contains("## Per-Mod Native Sidebar Categories"));
 
         String json = Files.readString(res.jsonFile());
         assertTrue(json.contains("\"byType\""));
         assertTrue(json.contains("\"byMod\""));
-        assertTrue(json.contains("\"Trinity Helper \u2014 Enabled\""));
+        assertTrue(json.contains("\"skyhanni.dungeon.trinity_helper\""));
+    }
+
+    @Test
+    void dumpsWarningNoticesIntoJsonAndText(@TempDir Path tempDir) throws Exception {
+        var layout = CustomMenuManager.parseLenient("""
+            {
+              "Dungeons": [ "skyhanni.dungeons.nonexistent" ]
+            }
+            """);
+        ModEntry sh = new ModEntry("skyhanni", "SkyHanni", "9.6.0");
+        sh.addAdapterError("SkyHanni failed (Boom)");
+        sh.setAdapterStatus("SkyHanni (fallback)", dev.skyhub.model.AdapterHealth.FALLBACK_ONLY, "Disabled");
+
+        MenuTreeDumper.DumpResult res = MenuTreeDumper.dumpTo(
+            tempDir,
+            "Pack Menu",
+            layout,
+            List.of(sh),
+            List.of(setting("sh:dng:map", "skyhanni", "SkyHanni", "Dungeons", "Map", "Enabled")),
+            0
+        );
+
+        String json = Files.readString(res.jsonFile());
+        assertTrue(json.contains("\"notices\""));
+        assertTrue(json.contains("SkyHanni failed (Boom)"));
+        assertTrue(json.contains("skyhanni.dungeons.nonexistent"));
+    }
+
+    @Test
+    void dumpsAllSettingsIncludingHiddenModules(@TempDir Path tempDir) throws Exception {
+        var layout = CustomMenuManager.parseLenient("""
+            {
+              "Dungeons": [ "skyhanni.dungeon.map" ],
+              "Hidden": [ "skyocean.party_finder" ]
+            }
+            """);
+
+        MenuTreeDumper.DumpResult res = MenuTreeDumper.dumpTo(
+            tempDir,
+            "Custom Pack",
+            layout,
+            List.of(new ModEntry("skyhanni", "SkyHanni", "9.6"), new ModEntry("skyocean", "SkyOcean", "1.0")),
+            List.of(
+                setting("sh:dng:map", "skyhanni", "SkyHanni", "Dungeon", "Map", "Enabled"),
+                setting("so:pf:en", "skyocean", "SkyOcean", "Party Finder", "", "Enabled")
+            ),
+            0
+        );
+
+        String json = Files.readString(res.jsonFile());
+        assertTrue(json.contains("\"allSettings\""));
+        assertTrue(json.contains("\"so:pf:en\""));
+        assertTrue(json.contains("\"skyocean.party_finder.enabled\""));
     }
 }

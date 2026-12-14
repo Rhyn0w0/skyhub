@@ -4,7 +4,7 @@
     {
       "id": "run-modpack",
       "name": "Run Modpack",
-      "command": "if [ -d \"/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home\" ]; then export JAVA_HOME=\"/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home\"; fi; ./gradlew runSkyblockEnhanced -Pskyhub.devauth=false",
+      "command": "if [ -d \"$HOME/Library/Java/JavaVirtualMachines/jbrsdk-25/Contents/Home\" ]; then export JAVA_HOME=\"$HOME/Library/Java/JavaVirtualMachines/jbrsdk-25/Contents/Home\"; elif [ -d \"/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home\" ]; then export JAVA_HOME=\"/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home\"; fi; ./gradlew runSkyblockEnhanced -Pskyhub.devauth=false -Pskyhub.hotswap=true",
       "icon": "play",
       "runOnWorktreeCreate": false
     },

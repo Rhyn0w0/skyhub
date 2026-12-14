@@ -13,31 +13,11 @@ import java.nio.file.Path;
  * Never duplicates other mods' settings — only stores SkyHub's own UI preferences.
  */
 public final class SkyHubConfig {
-    public enum GroupMode {
-        BY_TYPE("Feature Type"),
-        BY_MOD("Mod");
-
-        private final String label;
-
-        GroupMode(String label) {
-            this.label = label;
-        }
-
-        public String label() {
-            return label;
-        }
-
-        public GroupMode next() {
-            return this == BY_TYPE ? BY_MOD : BY_TYPE;
-        }
-    }
-
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static SkyHubConfig instance = new SkyHubConfig();
 
     private boolean onlySkyBlockMods = true;
-    private GroupMode groupMode = GroupMode.BY_TYPE;
-    /** Optional custom menu file name inside config/skyhub/menus/ (blank = use built-in groupMode). */
+    /** Optional custom menu file name inside config/skyhub/menus/ (blank = bundled Default layout). */
     private String customMenuFile = "";
     private boolean hudSnappingDefault = true;
 
@@ -59,9 +39,6 @@ public final class SkyHubConfig {
             String json = Files.readString(path);
             SkyHubConfig loaded = GSON.fromJson(json, SkyHubConfig.class);
             if (loaded != null) {
-                if (loaded.groupMode == null) {
-                    loaded.groupMode = GroupMode.BY_TYPE;
-                }
                 instance = loaded;
             }
         } catch (Throwable t) {
@@ -86,14 +63,6 @@ public final class SkyHubConfig {
 
     public void setOnlySkyBlockMods(boolean onlySkyBlockMods) {
         this.onlySkyBlockMods = onlySkyBlockMods;
-    }
-
-    public GroupMode groupMode() {
-        return groupMode == null ? GroupMode.BY_TYPE : groupMode;
-    }
-
-    public void setGroupMode(GroupMode groupMode) {
-        this.groupMode = groupMode != null ? groupMode : GroupMode.BY_TYPE;
     }
 
     public String customMenuFile() {

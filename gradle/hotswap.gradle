@@ -1,0 +1,197 @@
+import com.sun.jdi.Bootstrap
+import com.sun.jdi.ReferenceType
+import com.sun.jdi.VirtualMachine
+import com.sun.jdi.connect.AttachingConnector
+import com.sun.jdi.connect.Connector
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.net.ConnectException
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.MessageDigest
+
+abstract class HotswapTask extends DefaultTask {
+    @Input
+    abstract Property<String> getHost()
+
+    @Input
+    abstract Property<Integer> getPort()
+
+    @Input
+    abstract Property<String> getPackagePrefix()
+
+    @Input
+    abstract Property<Boolean> getForceAll()
+
+    @Internal
+    abstract DirectoryProperty getClassesDir()
+
+    @Internal
+    abstract RegularFileProperty getStateFile()
+
+    HotswapTask() {
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    void hotswap() {
+        Path root = classesDir.get().asFile.toPath().toAbsolutePath().normalize()
+        if (!Files.isDirectory(root)) {
+            throw new GradleException("Compiled classes directory not found: ${root}")
+        }
+
+        String prefix = packagePrefix.get()
+        Path statePath = stateFile.get().asFile.toPath()
+        Map<String, String> previousHashes = forceAll.get() ? [:] : HotswapTask.loadHashes(statePath)
+
+        Map<String, String> currentHashes = new LinkedHashMap<>()
+        Map<String, byte[]> changedClasses = new LinkedHashMap<>()
+
+        Files.walk(root).withCloseable { stream ->
+            stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".class") }
+                .sorted()
+                .forEach { Path file ->
+                    String rel = root.relativize(file).toString().replace('\\', '/')
+                    String className = rel.substring(0, rel.length() - ".class".length()).replace('/', '.')
+                    if (!prefix.isEmpty() && !className.startsWith(prefix)) {
+                        return
+                    }
+                    byte[] bytes = Files.readAllBytes(file)
+                    String hash = HotswapTask.sha256Hex(bytes)
+                    currentHashes.put(className, hash)
+                    if (previousHashes.isEmpty() || previousHashes.get(className) != hash) {
+                        changedClasses.put(className, bytes)
+                    }
+                }
+        }
+
+        if (changedClasses.isEmpty()) {
+            logger.lifecycle("Hotswap: no changed classes under '${prefix}'.")
+            return
+        }
+
+        String targetHost = host.get()
+        int targetPort = port.get()
+
+        AttachingConnector connector = Bootstrap.virtualMachineManager()
+            .attachingConnectors()
+            .find { it.name() == "com.sun.jdi.SocketAttach" }
+        if (connector == null) {
+            throw new GradleException("Could not find com.sun.jdi.SocketAttach connector.")
+        }
+
+        Map<String, Connector.Argument> args = connector.defaultArguments()
+        args.get("hostname").setValue(targetHost)
+        args.get("port").setValue(Integer.toString(targetPort))
+        if (args.containsKey("timeout")) {
+            args.get("timeout").setValue("5000")
+        }
+
+        VirtualMachine vm = null
+        try {
+            vm = connector.attach(args)
+        } catch (ConnectException e) {
+            throw new GradleException(
+                "No JVM listening for JDWP on ${targetHost}:${targetPort}. Launch Minecraft with -Pskyhub.hotswap=true (e.g. Run Modpack).",
+                e
+            )
+        } catch (Exception e) {
+            throw new GradleException(
+                "Failed to attach JDWP debugger to ${targetHost}:${targetPort}: ${e.message}",
+                e
+            )
+        }
+
+        try {
+            if (!vm.canRedefineClasses()) {
+                throw new GradleException("Target JVM does not support class redefinition.")
+            }
+
+            Map<ReferenceType, byte[]> toRedefine = new LinkedHashMap<>()
+            List<String> loadedNames = []
+            int unloadedCount = 0
+
+            changedClasses.each { String className, byte[] bytes ->
+                List<ReferenceType> types = vm.classesByName(className)
+                if (types == null || types.isEmpty()) {
+                    unloadedCount++
+                } else {
+                    for (ReferenceType ref : types) {
+                        toRedefine.put(ref, bytes)
+                    }
+                    loadedNames.add(className)
+                }
+            }
+
+            if (toRedefine.isEmpty()) {
+                HotswapTask.saveHashes(statePath, currentHashes)
+                logger.lifecycle("Hotswap: ${changedClasses.size()} changed class(es) not loaded yet (will load fresh when opened).")
+                return
+            }
+
+            try {
+                vm.redefineClasses(toRedefine)
+            } catch (UnsupportedOperationException e) {
+                throw new GradleException(
+                    "HotSwap rejected structural class change (${e.message}). " +
+                    "Launch with JetBrains Runtime (JBR) for enhanced class redefinition, or relaunch Minecraft.",
+                    e
+                )
+            }
+
+            HotswapTask.saveHashes(statePath, currentHashes)
+            String summary = loadedNames.size() <= 8
+                ? loadedNames.collect { it.substring(it.lastIndexOf('.') + 1) }.join(", ")
+                : "${loadedNames.size()} classes"
+            logger.lifecycle(
+                "Hotswap: reloaded ${loadedNames.size()} loaded class(es) [${summary}]" +
+                (unloadedCount > 0 ? " (+ ${unloadedCount} unloaded)" : "") +
+                " on ${targetHost}:${targetPort}."
+            )
+        } finally {
+            try {
+                vm?.dispose()
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    static Map<String, String> loadHashes(Path path) {
+        if (!Files.isRegularFile(path)) {
+            return [:]
+        }
+        try {
+            Object parsed = new JsonSlurper().parse(path.toFile(), "UTF-8")
+            if (parsed instanceof Map) {
+                Map<String, String> out = new LinkedHashMap<>()
+                ((Map) parsed).each { k, v -> out.put(String.valueOf(k), String.valueOf(v)) }
+                return out
+            }
+        } catch (Exception ignored) {
+        }
+        return [:]
+    }
+
+    static void saveHashes(Path path, Map<String, String> hashes) {
+        Files.createDirectories(path.parent)
+        Files.writeString(path, JsonOutput.prettyPrint(JsonOutput.toJson(hashes)), StandardCharsets.UTF_8)
+    }
+
+    static String sha256Hex(byte[] bytes) {
+        MessageDigest md = MessageDigest.getInstance("SHA-256")
+        return md.digest(bytes).collect { String.format("%02x", it) }.join("")
+    }
+}
+
+tasks.register("hotswap", HotswapTask) {
+    group = "skyhub"
+    description = "Compiles changed Java classes and hot-swaps them into a running dev client over JDWP."
+    dependsOn(tasks.named("compileJava"), tasks.named("processResources"))
+    host.set(providers.gradleProperty("skyhub.hotswapHost").orElse("127.0.0.1"))
+    port.set(providers.gradleProperty("skyhub.hotswapPort").map { Integer.parseInt(it) }.orElse(5005))
+    packagePrefix.set(providers.gradleProperty("skyhub.hotswapPackage").orElse("dev.skyhub."))
+    forceAll.set(providers.gradleProperty("skyhub.hotswapAll").map { it.toBoolean() }.orElse(false))
+    classesDir.set(tasks.named("compileJava", JavaCompile).flatMap { it.destinationDirectory })
+    stateFile.set(layout.buildDirectory.file("tmp/hotswap-hashes.json"))
+}

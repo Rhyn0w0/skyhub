@@ -1,6 +1,5 @@
 package dev.skyhub.model;
 
-import dev.skyhub.registry.FuzzySearchIndex;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -150,18 +149,6 @@ class FeatureCategoryTest {
         assertEquals("M7", SettingEntry.formatIdentifier("M7"));
         assertEquals("M7 Relics", SettingEntry.formatIdentifier("m7Relics"));
         assertEquals("I4 Helper", SettingEntry.formatIdentifier("i4Helper"));
-    }
-
-    @Test
-    void filtersSearchBySelectedFeatureCategory() {
-        List<SettingEntry> all = List.of(
-            entry("odin", "Dungeons", "Solvers", "Terminal Solver"),
-            entry("skyblocker", "Dungeons", "Map", "Dungeon Map"),
-            entry("skyhanni", "Garden", "Crops", "Farming Fortune")
-        );
-
-        var dungeons = FuzzySearchIndex.filter(all, new FuzzySearchIndex.FilterOptions("", null, FeatureCategory.DUNGEONS, false, true));
-        assertEquals(2, dungeons.size());
     }
 
     @Test

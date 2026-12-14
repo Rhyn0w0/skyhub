@@ -18,6 +18,7 @@ public final class ModEntry {
     private String adapterName = "Fallback";
     private AdapterHealth health = AdapterHealth.FALLBACK_ONLY;
     private String statusDetail = "Native menu fallback";
+    private final java.util.List<String> adapterErrors = new java.util.ArrayList<>();
     private int settingCount;
     private int hudWidgetCount;
     private Function<Screen, Screen> nativeMenuOpener;
@@ -47,6 +48,8 @@ public final class ModEntry {
     public String adapterName() { return adapterName; }
     public AdapterHealth health() { return health; }
     public String statusDetail() { return statusDetail; }
+    public java.util.List<String> adapterErrors() { return java.util.List.copyOf(adapterErrors); }
+    public boolean hasAdapterFailure() { return !adapterErrors.isEmpty() || health == AdapterHealth.DEGRADED; }
     public int settingCount() { return settingCount; }
     public int hudWidgetCount() { return hudWidgetCount; }
     public Function<Screen, Screen> nativeMenuOpener() { return nativeMenuOpener; }
@@ -66,6 +69,12 @@ public final class ModEntry {
         this.adapterName = adapterName;
         this.health = health;
         this.statusDetail = detail != null ? detail : "";
+    }
+
+    public void addAdapterError(String error) {
+        if (error != null && !error.isBlank()) {
+            this.adapterErrors.add(error);
+        }
     }
 
     public void setSettingCount(int count) { this.settingCount = count; }

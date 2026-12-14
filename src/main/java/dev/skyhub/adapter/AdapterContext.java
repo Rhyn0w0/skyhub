@@ -76,8 +76,10 @@ public final class AdapterContext {
     public void reportFailure(String modId, String adapterName, Throwable error) {
         String reason = error.getClass().getSimpleName() +
             (error.getMessage() != null ? ": " + error.getMessage() : "");
-        adapterNotes.computeIfAbsent(modId, k -> new ArrayList<>()).add(adapterName + " failed (" + reason + ")");
+        String failureNote = adapterName + " failed (" + reason + ")";
+        adapterNotes.computeIfAbsent(modId, k -> new ArrayList<>()).add(failureNote);
         ModEntry mod = getOrCreateMod(modId);
+        mod.addAdapterError(failureNote);
         if (mod.health() == AdapterHealth.FALLBACK_ONLY) {
             mod.setAdapterStatus(adapterName + " (fallback)", AdapterHealth.FALLBACK_ONLY,
                 "Adapter disabled safely: " + reason);

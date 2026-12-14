@@ -60,6 +60,17 @@ loom {
             if (dumpTreeDir) {
                 vmArg("-Dskyhub.dumpTreeDir=${dumpTreeDir}")
             }
+            if (providers.gradleProperty("skyhub.hotswap").map { it.toBoolean() }.orElse(false).get()) {
+                def hotswapPort = providers.gradleProperty("skyhub.hotswapPort").orElse("5005").get()
+                vmArg("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:${hotswapPort}")
+                def isJbr = providers.systemProperty("java.vendor")
+                    .map { it.toLowerCase(Locale.ROOT).contains("jetbrains") }
+                    .orElse(false)
+                    .get()
+                if (isJbr) {
+                    vmArg("-XX:+AllowEnhancedClassRedefinition")
+                }
+            }
         }
     }
 }
@@ -106,6 +117,7 @@ jar {
 }
 
 apply from: "gradle/skyblock-enhanced.gradle"
+apply from: "gradle/hotswap.gradle"
 
 def resolvedVersionStr = project.version.toString()
 def inferredVersionType = System.getenv("MODRINTH_VERSION_TYPE") ?: (

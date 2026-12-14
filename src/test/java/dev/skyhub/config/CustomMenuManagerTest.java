@@ -1,5 +1,7 @@
 package dev.skyhub.config;
 
+import dev.skyhub.model.AdapterHealth;
+import dev.skyhub.model.ModEntry;
 import dev.skyhub.model.SettingAccess;
 import dev.skyhub.model.SettingEntry;
 import dev.skyhub.model.SettingType;
@@ -33,197 +35,355 @@ class CustomMenuManagerTest {
     }
 
     @Test
-    void parsesLenientJsonWithCommentsAndTrailingCommas() {
-        String jsonc = """
-            // User custom layout with comments & trailing commas
-            {
-              "name": "Dungeon Sweats",
-              "catchAllSectionId": "other",
-              "sections": [
-                {
-                  "id": "f7",
-                  "title": "Floor 7",
-                  "color": "#A855F7",
-                  "sections": [
-                    {
-                      "title": "Terminals",
-                      "match": {
-                        "keywords": ["terminal", "melody"],
-                      },
-                    },
-                  ],
-                  "match": {
-                    "featureTypes": ["DUNGEONS"],
-                    "excludeIds": ["odin:secret:ignored"],
-                  },
-                },
-                {
-                  "id": "other",
-                  "title": "Everything Else",
-                },
-              ],
-            }
-            """;
-
-        CustomMenuLayout layout = CustomMenuManager.parseLenient(jsonc);
+    void loadsBundledDefaultLayoutAndRoutesCrossModFeaturesCleanly() {
+        CustomMenuLayout layout = CustomMenuManager.defaultLayout();
         assertNotNull(layout);
-        assertEquals("Dungeon Sweats", layout.name);
-        assertEquals(2, layout.sections.size());
+        assertTrue(layout.hasContent());
+        assertEquals("Default", layout.name);
+        assertTrue(layout.explicitSections.size() >= 15);
 
         List<SettingEntry> all = List.of(
-            setting("odin:f7:term", "odin", "Odin", "Floor 7", "", "Terminal Solver"),
-            setting("skyblocker:dng:map", "skyblocker", "Skyblocker", "Dungeons", "Map", "Dungeon Map"),
-            setting("odin:secret:ignored", "odin", "Odin", "Dungeons", "", "Ignored Secret"),
-            setting("skyhanni:garden:pest", "skyhanni", "SkyHanni", "Garden", "", "Pest Finder")
+            setting("odin:boss:ss", "odin", "Odin", "Boss", "Simon Says", "Block Wrong Clicks"),
+            setting("sb:dng:dev", "skyblocker", "Skyblocker", "skyblocker.config.dungeons", "skyblocker.config.dungeons.devices", "Enable Simon Says"),
+            setting("odin:boss:term", "odin", "Odin", "Boss", "Terminal Solver", "Enabled"),
+            setting("sb:dng:term", "skyblocker", "Skyblocker", "skyblocker.config.dungeons", "skyblocker.config.dungeons.terminals", "Melody"),
+            setting("sh:slayer:eman", "skyhanni", "SkyHanni", "Slayer", "Enderman", "Voidgloom Beacon"),
+            setting("sb:slayer:eman", "skyblocker", "Skyblocker", "skyblocker.config.slayer", "skyblocker.config.slayer.endermanSlayer", "Yang Glyph"),
+            setting("sbo:burrows:g", "sbo", "SBO", "Burrows", "Guesses", "Burrow Guesses"),
+            setting("feesh:alerts:sc", "feesh", "Feesh", "Alerts", "", "Alert on Jawbus"),
+            setting("so:fish:hs", "skyocean", "SkyOcean", "skyocean.config.fishing", "skyocean.config.fishing.hotspot", "Hotspot Highlight"),
+            setting("pc:toast:u", "packcore", "Pack Core", "Toast", "", "Show Update Toast")
         );
 
-        var evaluated = CustomMenuManager.evaluate(layout, all);
-        assertEquals(2, evaluated.size());
+        var res = CustomMenuManager.evaluateFull(layout, all, List.of());
+        assertTrue(res.unplacedModulePaths().isEmpty(), "Expected 0 unplaced modules, got: " + res.unplacedModulePaths());
 
-        var f7 = evaluated.get(0);
-        assertEquals("Floor 7", f7.title());
-        assertEquals(2, f7.entries().size()); // term + map (ignored excluded!)
+        var dungeons = res.sections().stream().filter(s -> s.id().equals("dungeons")).findFirst().orElseThrow();
+        assertTrue(dungeons.roots().stream().anyMatch(n -> n.title().equals("Device Solvers") && n.totalSettings() == 2));
+        assertTrue(dungeons.roots().stream().anyMatch(n -> n.title().equals("Terminal Solvers & HUD") && n.totalSettings() == 2));
 
-        // Explicit nested "Terminals" child section + auto-grouped remainder
-        var rows = SettingTreeBuilder.flatten(f7.roots(), Set.of(), true);
-        assertTrue(rows.stream().anyMatch(r -> r instanceof SettingTreeBuilder.SectionHeaderRow h && h.node().title().equals("Terminals")));
+        var slayers = res.sections().stream().filter(s -> s.id().equals("slayers")).findFirst().orElseThrow();
+        assertTrue(slayers.roots().stream().anyMatch(n -> n.title().equals("Voidgloom Seraph (Enderman)") && n.totalSettings() == 2));
 
-        var other = evaluated.get(1);
-        assertEquals(2, other.entries().size()); // pest + ignored (landed in catch-all)
+        var combat = res.sections().stream().filter(s -> s.id().equals("combat_diana")).findFirst().orElseThrow();
+        assertTrue(combat.roots().stream().anyMatch(n -> n.title().equals("Diana Burrows & Spade") && n.totalSettings() == 1));
+
+        var fishing = res.sections().stream().filter(s -> s.id().equals("fishing")).findFirst().orElseThrow();
+        assertTrue(fishing.roots().stream().anyMatch(n -> n.title().equals("Sea Creatures & Alerts") && n.totalSettings() == 1));
+        assertTrue(fishing.roots().stream().anyMatch(n -> n.title().equals("Trophy, Lava & Hotspots") && n.totalSettings() == 1));
+
+        var chatSocial = res.sections().stream().filter(s -> s.id().equals("chat_social")).findFirst().orElseThrow();
+        assertTrue(chatSocial.dividerAfter());
+
+        var dev = res.sections().stream().filter(s -> s.id().equals("dev")).findFirst().orElseThrow();
+        assertEquals(1, dev.entries().size());
+        assertEquals("dev", res.sections().getLast().id());
+        assertEquals("mod_settings", res.sections().get(res.sections().size() - 2).id());
     }
 
     @Test
-    void writesDefaultTemplateAndIgnoresMalformedJson(@TempDir Path tempDir) throws Exception {
+    void scansCustomMenusDirWithoutWritingDuplicateTemplateAndSkipsMalformedJson(@TempDir Path tempDir) throws Exception {
         Files.writeString(tempDir.resolve("broken.json"), "{ not valid json !!!");
-        Files.writeString(tempDir.resolve("valid.json"), """
+        Files.writeString(tempDir.resolve("valid.jsonc"), """
+            // Custom mining focus pack
             {
               "name": "Mining Focus",
-              "sections": [
-                { "id": "mine", "title": "Mining", "match": { "ids": ["skyhanni:mc:mining.*"] } }
-              ]
+              "Mining": [
+                "skyhanni.mining",
+              ],
             }
             """);
 
         CustomMenuManager mgr = CustomMenuManager.getInstance();
         mgr.reloadFrom(tempDir);
 
-        assertTrue(Files.exists(tempDir.resolve(CustomMenuManager.DEFAULT_TEMPLATE_FILE)));
-        // Default template + valid.json both loaded; broken.json cleanly skipped
-        assertEquals(2, mgr.menus().size());
-        assertNotNull(mgr.findByFileName("valid.json"));
-        assertNotNull(mgr.findByFileName(CustomMenuManager.DEFAULT_TEMPLATE_FILE));
+        // Only valid.jsonc loaded; no auto-copied default template cluttering the folder
+        assertEquals(1, mgr.menus().size());
+        assertNotNull(mgr.findByFileName("valid.jsonc"));
+        assertEquals("Mining Focus", mgr.findByFileName("valid.jsonc").displayName());
     }
 
     @Test
-    void defaultByTypeLayoutGroupsIdenticalCrossModFeaturesAdjacent() {
-        CustomMenuLayout layout = CustomMenuManager.defaultByTypeLayout();
+    void parsesAndEvaluatesExplicitMixedListWithHiddenAndWarnings() {
+        String jsonc = """
+            // Modpack curated menu using the mixed-list explicit format
+            {
+              "name": "SkyBlock Enhanced",
+              "Dungeons": [
+                "skyhanni.dungeons.map",
+                "skyblocker.dungeons.score_counter",
+                {
+                  "Device solvers": [
+                    { "SkyHanni Device Solvers": "skyhanni.dungeons.devicesolvers" },
+                    "skyblocker.dungeons.device_solvers",
+                  ]
+                },
+                "uninstalledmod.dungeons.foo",
+                "skyhanni.dungeons.renamed_old_module",
+              ],
+              "Hidden": [
+                "skyocean.party_finder",
+              ],
+            }
+            """;
+
+        CustomMenuLayout layout = CustomMenuManager.parseLenient(jsonc);
         assertNotNull(layout);
-        assertTrue(layout.sections.size() >= 14);
+        assertEquals("SkyBlock Enhanced", layout.name);
+        assertEquals(1, layout.explicitSections.size());
+        assertEquals(List.of("skyocean.party_finder"), layout.hidden);
 
         List<SettingEntry> all = List.of(
-            setting("odin:dng:ss", "odin", "Odin", "Floor 7", "Devices", "Simon Says Solver"),
-            setting("skyblocker:dng:ss", "skyblocker", "Skyblocker", "Dungeons", "Floor 7", "Simon Says Solver"),
-            setting("skyhanni:dng:arrow", "skyhanni", "SkyHanni", "Dungeons", "Solvers", "Arrow Align Solver"),
-            setting("odin:dng:term", "odin", "Odin", "Floor 7", "", "Terminal Solver"),
-            setting("skyblocker:dng:term", "skyblocker", "Skyblocker", "Dungeons", "Terminals", "Melody Terminal"),
-            setting("skyhanni:slayer:eman", "skyhanni", "SkyHanni", "Slayers", "Enderman", "Voidgloom Beacon Warning"),
-            setting("skyblocker:slayer:eman", "skyblocker", "Skyblocker", "Slayers", "Enderman", "Voidgloom Beacon Warning")
+            setting("sh:map:en", "skyhanni", "SkyHanni", "Dungeons", "Map", "Enabled"),
+            setting("sb:score:en", "skyblocker", "Skyblocker", "Dungeons", "Score Counter", "Enabled"),
+            setting("sh:dev:ss", "skyhanni", "SkyHanni", "Dungeons", "Device Solvers", "Simon Says"),
+            setting("sh:dev:aa", "skyhanni", "SkyHanni", "Dungeons", "Device Solvers", "Arrow Align"),
+            setting("sb:dev:ss", "skyblocker", "Skyblocker", "Dungeons", "Device Solvers", "Simon Says"),
+            setting("so:pf:en", "skyocean", "SkyOcean", "Party Finder", "", "Enabled"),
+            setting("odin:term:en", "odin", "Odin", "Dungeons", "Terminals", "Enabled")
         );
 
-        var evaluated = CustomMenuManager.evaluate(layout, all);
-        var dungeons = evaluated.stream().filter(s -> s.id().equals("dungeons")).findFirst().orElseThrow();
+        ModEntry healthySh = new ModEntry("skyhanni", "SkyHanni", "9.6");
+        healthySh.setAdapterStatus("SkyHanni", AdapterHealth.HEALTHY, "OK");
+        healthySh.setSettingCount(3);
 
-        var deviceNode = dungeons.roots().stream()
-            .filter(n -> n.title().equals("Device Solvers"))
-            .findFirst().orElseThrow();
-        assertEquals(3, deviceNode.entries().size());
-        // Sorted by feature name then mod priority: Arrow Align first, then both Simon Says Solvers adjacent!
-        assertEquals("Arrow Align Solver", deviceNode.entries().get(0).name());
-        assertEquals("Simon Says Solver", deviceNode.entries().get(1).name());
-        assertEquals("Simon Says Solver", deviceNode.entries().get(2).name());
+        ModEntry failedMod = new ModEntry("brokenmod", "BrokenMod", "1.0");
+        failedMod.addAdapterError("BrokenAdapter failed (NoSuchMethodError)");
+        failedMod.setAdapterStatus("BrokenAdapter (fallback)", AdapterHealth.FALLBACK_ONLY, "Adapter disabled safely");
 
-        var termNode = dungeons.roots().stream()
-            .filter(n -> n.title().equals("Terminal Solvers"))
-            .findFirst().orElseThrow();
-        assertEquals(2, termNode.entries().size());
+        ModEntry fallbackOnlyMod = new ModEntry("btrbz", "BtrBz", "1.0");
+        fallbackOnlyMod.setAdapterStatus("ModMenu / Native", AdapterHealth.FALLBACK_ONLY, "Native screen");
 
-        var slayers = evaluated.stream().filter(s -> s.id().equals("slayers")).findFirst().orElseThrow();
-        var emanNode = slayers.roots().stream()
-            .filter(n -> n.title().equals("Enderman (Voidgloom)"))
-            .findFirst().orElseThrow();
-        assertEquals(2, emanNode.entries().size());
+        var res = CustomMenuManager.evaluateFull(layout, all, List.of(healthySh, failedMod, fallbackOnlyMod));
+
+        assertEquals(Set.of("so:pf:en"), res.hiddenSettingIds());
+        assertEquals(List.of("skyhanni.dungeons.renamed_old_module"), res.stalePaths());
+        assertEquals(List.of("odin.dungeons.terminals"), res.unplacedModulePaths());
+        assertEquals(1, res.adapterIssueCount());
+        assertTrue(res.hasWarnings());
+        assertEquals(2, res.sections().size());
+
+        var dungeons = res.sections().get(0);
+        assertEquals("Dungeons", dungeons.title());
+        assertTrue(dungeons.dividerAfter());
+        assertEquals(5, dungeons.entries().size());
+        assertEquals(3, dungeons.roots().size());
+        assertEquals("Map", dungeons.roots().get(0).title());
+        assertEquals("Score Counter", dungeons.roots().get(1).title());
+
+        var devSolvers = dungeons.roots().get(2);
+        assertEquals("Device solvers", devSolvers.title());
+        var devChildren = List.copyOf(devSolvers.children().values());
+        assertEquals(2, devChildren.size());
+        assertEquals("SkyHanni Device Solvers", devChildren.get(0).title());
+        assertEquals(2, devChildren.get(0).totalSettings());
+        assertEquals("Device Solvers", devChildren.get(1).title());
+
+        var warnings = res.sections().get(1);
+        assertTrue(warnings.isWarnings());
+        assertEquals("Warnings", warnings.title());
+        assertEquals(3, warnings.sidebarCount());
+
+        var warnRows = SettingTreeBuilder.flatten(warnings.roots(), Set.of(), true);
+        assertTrue(warnRows.stream().anyMatch(r -> r instanceof SettingTreeBuilder.NoticeItemRow nr
+            && nr.notice().title().contains("BrokenMod")));
+        assertTrue(warnRows.stream().anyMatch(r -> r instanceof SettingTreeBuilder.NoticeItemRow nr
+            && nr.notice().title().equals("skyhanni.dungeons.renamed_old_module")));
+        assertTrue(warnRows.stream().anyMatch(r -> r instanceof SettingTreeBuilder.SettingItemRow sr
+            && sr.entry().id().equals("odin:term:en")));
     }
 
     @Test
-    void defaultByTypeLayoutPreventsModNameAndSubstringFlooding() {
-        CustomMenuLayout layout = CustomMenuManager.defaultByTypeLayout();
+    void explicitMenuHidesWarningsWhenEverythingIsPlacedOrHiddenAndHealthy() {
+        String jsonc = """
+            {
+              "Dungeons": [
+                "skyhanni.dungeons",
+              ],
+              "Dungeons.Device Solvers": [
+                "skyhanni.dungeons.device_solvers",
+              ],
+              "Hidden": [
+                "skyhanni.dungeons.party_finder",
+              ]
+            }
+            """;
+
+        CustomMenuLayout layout = CustomMenuManager.parseLenient(jsonc);
+        assertNotNull(layout);
 
         List<SettingEntry> all = List.of(
-            // Skyblocker Inventory item must go to Tooltips, NOT Storage ("lock" in "Skyblocker")
-            setting("sb:inv:pet", "skyblocker", "Skyblocker", "Inventory", "Tooltips", "Pet Level Display"),
-            // Skyblocker Chat mention must go to Mentions, NOT Chat Filters ("block" in "Skyblocker")
-            setting("sb:chat:mention", "skyblocker", "Skyblocker", "Chat", "", "Guild Mention Sound"),
-            // Blaze Slayer must land in Slayers -> Blaze, NOT Dungeons
-            setting("sh:slayer:blaze", "skyhanni", "SkyHanni", "Slayer", "Blaze", "Blaze Pillar Warning"),
-            // Farming Trapper must land in Trapper & Barn, NOT Pests ("trap" in "trapper")
-            setting("sh:farm:trap", "skyhanni", "SkyHanni", "Farming", "Trapper", "Trevor Location"),
-            // Farming Crop Rate must NOT land in Pests ("rat" in "rate")
-            setting("sh:farm:rate", "skyhanni", "SkyHanni", "Garden", "Crops", "Crop Rate Display"),
-            // Warps must land in General -> Warps & Quick Navigation
-            setting("sb:nav:warp", "skyblocker", "Skyblocker", "Quick Navigation", "", "Hub Warp")
+            setting("sh:map", "skyhanni", "SkyHanni", "Dungeons", "Map", "Enabled"),
+            setting("sh:dev", "skyhanni", "SkyHanni", "Dungeons", "Device Solvers", "Simon Says"),
+            setting("sh:pf", "skyhanni", "SkyHanni", "Dungeons", "Party Finder", "Enabled")
         );
 
-        var evaluated = CustomMenuManager.evaluate(layout, all);
+        var res = CustomMenuManager.evaluateFull(layout, all, List.of());
+        assertFalse(res.hasWarnings());
+        assertEquals(1, res.sections().size());
+        assertEquals(Set.of("sh:pf"), res.hiddenSettingIds());
 
-        var inv = evaluated.stream().filter(s -> s.id().equals("inventory")).findFirst().orElseThrow();
-        assertTrue(inv.roots().stream().anyMatch(n -> n.title().equals("Item Tooltips, Pets & Museum") && n.totalSettings() == 1));
-        assertTrue(inv.roots().stream().noneMatch(n -> n.title().equals("Storage, Backpacks & Wardrobe")));
-
-        var chat = evaluated.stream().filter(s -> s.id().equals("chat")).findFirst().orElseThrow();
-        assertTrue(chat.roots().stream().anyMatch(n -> n.title().equals("Mentions, Guild & Co-op") && n.totalSettings() == 1));
-        assertTrue(chat.roots().stream().noneMatch(n -> n.title().equals("Chat Filters & Compacting")));
-
-        var dungeons = evaluated.stream().filter(s -> s.id().equals("dungeons")).findFirst().orElseThrow();
-        assertTrue(dungeons.entries().isEmpty());
-
-        var slayers = evaluated.stream().filter(s -> s.id().equals("slayers")).findFirst().orElseThrow();
-        assertTrue(slayers.roots().stream().anyMatch(n -> n.title().equals("Blaze (Inferno Demonlord)") && n.totalSettings() == 1));
-
-        var farming = evaluated.stream().filter(s -> s.id().equals("farming")).findFirst().orElseThrow();
-        assertTrue(farming.roots().stream().anyMatch(n -> n.title().equals("Trapper & Barn") && n.totalSettings() == 1));
-        assertTrue(farming.roots().stream().anyMatch(n -> n.title().equals("Crops, Fortune & Contests") && n.totalSettings() == 1));
-        assertTrue(farming.roots().stream().noneMatch(n -> n.title().equals("Pests & Vacuum")));
-
-        var general = evaluated.stream().filter(s -> s.id().equals("general")).findFirst().orElseThrow();
-        assertTrue(general.roots().stream().anyMatch(n -> n.title().equals("Warps & Quick Navigation") && n.totalSettings() == 1));
+        var dungeons = res.sections().get(0);
+        assertEquals(2, dungeons.entries().size());
+        assertTrue(dungeons.roots().stream().anyMatch(n -> n.title().equals("Device Solvers") && n.totalSettings() == 1));
+        assertTrue(dungeons.roots().stream().anyMatch(n -> n.title().equals("Map") && n.totalSettings() == 1));
     }
 
     @Test
-    void routesShorthandsSboRiftAndFormerOtherBucketItemsCorrectly() {
-        CustomMenuLayout layout = CustomMenuManager.defaultByTypeLayout();
+    void dotStarUnwrapsInlinePreservesExactJsonOrderAndBeatsShallowerPrefix() {
+        String jsonc = """
+            {
+              "Dungeons": [
+                "skyhanni.dungeons",
+                {
+                  "Device Solvers": [
+                    "skyhanni.dungeons.device_solvers.*",
+                    { "Skyblocker Devices": "skyblocker.dungeons.device_solvers" },
+                    "odin.dungeons.simon_says.block_wrong_clicks",
+                  ]
+                },
+                "skyblocker.dungeons.score_counter.*",
+              ],
+              "Hidden": [
+                "skyhanni.dungeons.device_solvers.lights",
+              ],
+            }
+            """;
+
+        CustomMenuLayout layout = CustomMenuManager.parseLenient(jsonc);
+        assertNotNull(layout);
 
         List<SettingEntry> all = List.of(
-            setting("odin:dng:f7", "odin", "Odin", "Dungeons", "F7", "Storm Crush"),
-            setting("sh:dng:pf", "skyhanni", "SkyHanni", "Dungeons", "", "Better Party Finder"),
-            setting("sbo:rift:enigma", "sbo", "SBO", "Rift", "", "Enigma Souls"),
-            setting("sh:mine:flow", "skyhanni", "SkyHanni", "Mining", "", "Flowstate Tracker"),
-            setting("feesh:fish:reset", "feesh", "Feesh", "Fishing", "", "Autoreset [Session] on closing game")
+            setting("sh:map", "skyhanni", "SkyHanni", "Dungeons", "Map", "Enabled"),
+            setting("sh:ss", "skyhanni", "SkyHanni", "Dungeons", "Device Solvers", "Simon Says"),
+            setting("sh:aa", "skyhanni", "SkyHanni", "Dungeons", "Device Solvers", "Arrow Align"),
+            setting("sh:lights", "skyhanni", "SkyHanni", "Dungeons", "Device Solvers", "Lights"),
+            setting("sb:ss", "skyblocker", "Skyblocker", "Dungeons", "Device Solvers", "Enable Simon Says"),
+            setting("odin:bwc", "odin", "Odin", "Dungeons", "Simon Says", "Block Wrong Clicks"),
+            setting("sb:score", "skyblocker", "Skyblocker", "Dungeons", "Score Counter", "Show Score")
         );
 
-        var evaluated = CustomMenuManager.evaluate(layout, all);
+        var res = CustomMenuManager.evaluateFull(layout, all, List.of());
+        assertFalse(res.hasWarnings());
+        assertEquals(Set.of("sh:lights"), res.hiddenSettingIds());
 
-        var dungeons = evaluated.stream().filter(s -> s.id().equals("dungeons")).findFirst().orElseThrow();
-        assertTrue(dungeons.roots().stream().anyMatch(n -> n.title().equals("Bosses & Floor 7 / M7") && n.totalSettings() == 1));
-        assertTrue(dungeons.roots().stream().anyMatch(n -> n.title().equals("Spirit Leap, Croesus & Party") && n.totalSettings() == 1));
+        var dungeons = res.sections().get(0);
+        var flat = SettingTreeBuilder.flatten(dungeons.roots(), Set.of(), true);
+        assertEquals(9, flat.size());
 
-        var combat = evaluated.stream().filter(s -> s.id().equals("combat")).findFirst().orElseThrow();
-        assertTrue(combat.roots().stream().anyMatch(n -> n.title().equals("The Rift") && n.totalSettings() == 1));
-        assertTrue(combat.roots().stream().noneMatch(n -> n.title().equals("Diana & Mythological")));
+        assertEquals("Map", assertInstanceOf(SettingTreeBuilder.SectionHeaderRow.class, flat.get(0)).node().title());
+        assertEquals("Device Solvers", assertInstanceOf(SettingTreeBuilder.SectionHeaderRow.class, flat.get(2)).node().title());
 
-        var mining = evaluated.stream().filter(s -> s.id().equals("mining")).findFirst().orElseThrow();
-        assertTrue(mining.roots().stream().anyMatch(n -> n.title().equals("Drills, Gemstones & Ping") && n.totalSettings() == 1));
+        var sh1 = assertInstanceOf(SettingTreeBuilder.SettingItemRow.class, flat.get(3));
+        assertEquals("sh:ss", sh1.entry().id());
+        assertEquals(1, sh1.depth());
+        assertTrue(sh1.firstInGroup());
+        assertFalse(sh1.lastInGroup());
 
-        var fishing = evaluated.stream().filter(s -> s.id().equals("fishing")).findFirst().orElseThrow();
-        assertTrue(fishing.roots().stream().anyMatch(n -> n.title().equals("Trackers & Counters") && n.totalSettings() == 1));
+        var sh2 = assertInstanceOf(SettingTreeBuilder.SettingItemRow.class, flat.get(4));
+        assertEquals("sh:aa", sh2.entry().id());
+        assertEquals(1, sh2.depth());
+        assertFalse(sh2.firstInGroup());
+        assertTrue(sh2.lastInGroup());
+
+        var sbHdr = assertInstanceOf(SettingTreeBuilder.SectionHeaderRow.class, flat.get(5));
+        assertEquals("Skyblocker Devices", sbHdr.node().title());
+        assertEquals(1, sbHdr.depth());
+
+        var sbItem = assertInstanceOf(SettingTreeBuilder.SettingItemRow.class, flat.get(6));
+        assertEquals("sb:ss", sbItem.entry().id());
+        assertEquals(2, sbItem.depth());
+
+        var odinItem = assertInstanceOf(SettingTreeBuilder.SettingItemRow.class, flat.get(7));
+        assertEquals("odin:bwc", odinItem.entry().id());
+        assertEquals(1, odinItem.depth());
+        assertTrue(odinItem.firstInGroup());
+        assertTrue(odinItem.lastInGroup());
+
+        var topInline = assertInstanceOf(SettingTreeBuilder.SettingItemRow.class, flat.get(8));
+        assertEquals("sb:score", topInline.entry().id());
+        assertEquals(0, topInline.depth());
+    }
+
+    @Test
+    void shadowedValidPathDoesNotProduceFalseStaleWarning() {
+        String jsonc = """
+            {
+              "Dungeons": [
+                "skyhanni.dungeons.map",
+              ],
+              "Hidden": [
+                "skyhanni.dungeons.map",
+              ],
+            }
+            """;
+
+        CustomMenuLayout layout = CustomMenuManager.parseLenient(jsonc);
+        List<SettingEntry> all = List.of(
+            setting("sh:map:en", "skyhanni", "SkyHanni", "Dungeons", "Map", "Enabled")
+        );
+
+        var res = CustomMenuManager.evaluateFull(layout, all, List.of());
+        assertEquals(Set.of("sh:map:en"), res.hiddenSettingIds());
+        assertTrue(res.stalePaths().isEmpty());
+        assertFalse(res.hasWarnings());
+    }
+
+    @Test
+    void sectionsWithMatchingNormalizedNamesCombineIntoOneTab() {
+        String jsonc = """
+            {
+              "Party Finder": [ "skyhanni.dungeons.map" ],
+              "Party-Finder": [ "skyblocker.dungeons.score_counter" ]
+            }
+            """;
+
+        CustomMenuLayout layout = CustomMenuManager.parseLenient(jsonc);
+        assertNotNull(layout);
+        assertEquals(1, layout.explicitSections.size());
+        assertEquals("party_finder", layout.explicitSections.get(0).id);
+        assertEquals("Party Finder", layout.explicitSections.get(0).title);
+        assertEquals(2, layout.explicitSections.get(0).items.size());
+    }
+
+    @Test
+    void devOnlySectionMergesWarningsInDebugAndIsHiddenInProd() {
+        String jsonc = """
+            {
+              "Dungeons": [ "skyhanni.dungeons.map" ],
+              "Dev": [
+                {
+                  "_devOnly": true,
+                  "Debug": [ "skyhanni.dev.debug" ]
+                }
+              ]
+            }
+            """;
+
+        CustomMenuLayout layout = CustomMenuManager.parseLenient(jsonc);
+        assertNotNull(layout);
+        assertEquals(2, layout.explicitSections.size());
+        assertTrue(layout.explicitSections.get(1).devOnly);
+
+        List<SettingEntry> all = List.of(
+            setting("sh:map", "skyhanni", "SkyHanni", "Dungeons", "Map", "Enabled"),
+            setting("sh:dbg", "skyhanni", "SkyHanni", "Dev", "Debug", "Enabled"),
+            setting("odin:unplaced", "odin", "Odin", "Dungeons", "Terminals", "Enabled")
+        );
+
+        // Debug launch: Dev section is present and absorbs Warnings (no separate Warnings tab)
+        var debugRes = CustomMenuManager.evaluateFull(layout, all, List.of(), true);
+        assertEquals(2, debugRes.sections().size());
+        var devSec = debugRes.sections().get(1);
+        assertEquals("Dev", devSec.title());
+        assertTrue(devSec.isWarnings());
+        assertTrue(devSec.roots().stream().anyMatch(r -> r.title().equals("Unplaced Modules")));
+        assertTrue(devSec.roots().stream().anyMatch(r -> r.title().equals("Debug")));
+
+        // Prod launch: Dev section and Warnings are both hidden
+        var prodRes = CustomMenuManager.evaluateFull(layout, all, List.of(), false);
+        assertEquals(1, prodRes.sections().size());
+        assertEquals("Dungeons", prodRes.sections().get(0).title());
+        assertFalse(prodRes.hasWarnings());
     }
 }

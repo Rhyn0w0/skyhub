@@ -89,4 +89,59 @@ class SettingEntryTest {
         entry.cycleEnum(-2);
         assertEquals("Gamma", entry.formattedValue());
     }
+
+    @Test
+    void computesCanonicalModuleAndSettingPaths() {
+        SettingEntry entry = SettingEntry.builder()
+            .id("skyblocker:dl:Dungeons:Device Solvers:null:Enable Simon Says")
+            .modId("skyblocker")
+            .modName("Skyblocker")
+            .category("Dungeons")
+            .subcategory("Device Solvers")
+            .name("Enable Simon Says")
+            .type(SettingType.BOOLEAN)
+            .access(new SettingAccess() {
+                @Override public Object get() { return true; }
+                @Override public boolean set(Object v) { return true; }
+            })
+            .build();
+
+        assertEquals("skyblocker.dungeons.device_solvers", entry.modulePath());
+        assertEquals("skyblocker.dungeons.device_solvers.enable_simon_says", entry.settingPath());
+
+        SettingEntry nested = SettingEntry.builder()
+            .id("sh:mc:dungeons.f7.ss")
+            .modId("skyhanni")
+            .modName("SkyHanni")
+            .category("Dungeons")
+            .subcategory("Floor 7 \u203A Simon Says")
+            .name("Block Wrong Clicks")
+            .type(SettingType.BOOLEAN)
+            .access(new SettingAccess() {
+                @Override public Object get() { return true; }
+                @Override public boolean set(Object v) { return true; }
+            })
+            .build();
+
+        assertEquals("skyhanni.dungeons.floor_7.simon_says", nested.modulePath());
+        assertEquals("skyhanni.dungeons.floor_7.simon_says.block_wrong_clicks", nested.settingPath());
+
+        // Translation keys strip redundant <modId>.config. prefixes and convert camelCase to snake_case
+        SettingEntry transKey = SettingEntry.builder()
+            .id("skyblocker:dl:test")
+            .modId("skyblocker")
+            .modName("Skyblocker")
+            .category("skyblocker.config.dungeons")
+            .subcategory("skyblocker.config.dungeons.secretWaypoints")
+            .name("skyblocker.config.dungeons.secretWaypoints.enableSecretWaypoints")
+            .type(SettingType.BOOLEAN)
+            .access(new SettingAccess() {
+                @Override public Object get() { return true; }
+                @Override public boolean set(Object v) { return true; }
+            })
+            .build();
+
+        assertEquals("skyblocker.dungeons.secret_waypoints", transKey.modulePath());
+        assertEquals("skyblocker.dungeons.secret_waypoints.enable_secret_waypoints", transKey.settingPath());
+    }
 }
