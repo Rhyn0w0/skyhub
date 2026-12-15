@@ -81,6 +81,23 @@ class FuzzySearchIndexTest {
     }
 
     @Test
+    void keepsPunctuationInsideModFiltersAndRecognizesShortPlurals() {
+        var map = boolSetting("ping-offset-miner", "POM", "Dungeon", "Dungeon Map", "", true);
+        var other = boolSetting("ping", "Ping", "Offset Miner", "Maps", "", true);
+        var index = new FuzzySearchIndex(List.of(map, other));
+        assertEquals(List.of(map), index.search(new FuzzySearchIndex.FilterOptions("@ping-offset-miner maps", null)));
+        assertEquals(List.of(map), index.search(new FuzzySearchIndex.FilterOptions("@ping-offset-miner", null)));
+    }
+
+    @Test
+    void camelCaseTitlesBeatShallowPartialMatches() {
+        var exact = boolSetting("odin", "Odin", "Dungeon", "Secrets > Display", "SecretWaypoints", "", true);
+        var partial = boolSetting("odin", "Odin", "Dungeon", "Secret Waypoints Color", "", true);
+        assertEquals(List.of(exact, partial), FuzzySearchIndex.filter(List.of(partial, exact),
+            new FuzzySearchIndex.FilterOptions("SecretWaypoints", null)));
+    }
+
+    @Test
     void matchesTechnicalNamesAndPaths() {
         var entry = boolSetting("odin", "Odin", "Dungeon", "SecretWaypoints", "", false);
         var index = new FuzzySearchIndex(List.of(entry));
@@ -111,7 +128,7 @@ class FuzzySearchIndexTest {
         var results = FuzzySearchIndex.filter(List.of(partial, exact, module, section, category),
             new FuzzySearchIndex.FilterOptions("dungeon", null));
 
-        assertEquals(List.of(category, section, module, exact, partial), results);
+        assertEquals(List.of(exact, category, section, module, partial), results);
     }
 
     @Test

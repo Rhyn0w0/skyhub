@@ -9,6 +9,7 @@ import dev.skyhub.model.ModEntry;
 import dev.skyhub.model.SettingEntry;
 import dev.skyhub.registry.FuzzySearchIndex;
 import dev.skyhub.registry.HudSearchIndex;
+import dev.skyhub.registry.SearchQuery;
 import dev.skyhub.registry.UnifiedRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -133,7 +134,13 @@ public final class SkyHubScreen extends Screen {
         });
         addRenderableWidget(searchBox);
 
+        int previousSelection = selectedResult;
         rebuildFilteredViews(prevQuery.isEmpty() && sectionRoots.isEmpty());
+        if (isSearching()) {
+            setFocused(searchBox);
+            selectedResult = Math.clamp(previousSelection, 0, Math.max(0, visibleRows.size() - 1));
+            if (!visibleRows.isEmpty()) revealSelectedResult();
+        }
     }
 
     private void computeLayout() {
@@ -184,7 +191,7 @@ public final class SkyHubScreen extends Screen {
     }
 
     private void searchSettings(String query) {
-        String terms = Pattern.compile("[\\s_./›>:@-]+").splitAsStream(query)
+        String terms = Pattern.compile("[\\s_./›>:@-]+").splitAsStream(SearchQuery.parse(query).text())
             .filter(term -> !term.isBlank()).distinct()
             .sorted(Comparator.comparingInt(String::length).reversed())
             .map(Pattern::quote).collect(Collectors.joining("|"));
@@ -329,8 +336,11 @@ public final class SkyHubScreen extends Screen {
             for (SettingEntry entry : filteredSettings) {
                 results.add(new SettingTreeBuilder.SettingItemRow(entry, entry.contextualNameIfAmbiguous(), 0, true, true));
             }
-            int insertAt = !matchedHuds.isEmpty() && HudSearchIndex.prefersHud(searchBox.getValue(), matchedHuds.getFirst())
-                ? 0 : Math.min(3, results.size());
+            String phrase = SearchQuery.parse(searchBox.getValue()).text();
+            boolean exactSetting = !filteredSettings.isEmpty() && filteredSettings.getFirst().name().equalsIgnoreCase(phrase);
+            boolean hudFirst = !exactSetting && !matchedHuds.isEmpty()
+                && HudSearchIndex.prefersHud(searchBox.getValue(), matchedHuds.getFirst());
+            int insertAt = hudFirst ? 0 : Math.min(3, results.size());
             for (HudWidget widget : matchedHuds) {
                 var notice = new SettingTreeBuilder.NoticeEntry(widget.id(), widget.name(),
                     widget.modName() + "  /  HUD editor", "HUD", widget.modAccentColor(), "Open HUD", null, null);
@@ -1058,7 +1068,7 @@ public final class SkyHubScreen extends Screen {
         if (notice.detail() != null && !notice.detail().isBlank()) {
             int maxDetailW = Math.max(60, w - (curX - x) - actionAreaW - 8);
             String cleanDetail = notice.detail().replaceAll("\\s*[\\r\\n]+\\s*", " ");
-            g.text(font, SkyHubTheme.truncate(font, cleanDetail, maxDetailW), curX, y + 20, SkyHubTheme.TEXT_MUTED, false);
+            drawResultText(g, SkyHubTheme.truncate(font, cleanDetail, maxDetailW), curX, y + 20, SkyHubTheme.TEXT_MUTED);
         }
 
         if (notice.actionLabel() != null && !notice.actionLabel().isBlank()) {
@@ -1259,7 +1269,7 @@ public final class SkyHubScreen extends Screen {
         int cx = contentX + contentW / 2;
         int cy = listY + (listH - 96) / 2;
 
-        if (selectedMod != null && selectedMod.settingCount() == 0) {
+        if (!isSearching() && selectedMod != null && selectedMod.settingCount() == 0) {
             int cardW = Math.min(340, contentW - 20);
             int cardH = 96;
             int cardX = cx - cardW / 2;
@@ -1279,7 +1289,7 @@ public final class SkyHubScreen extends Screen {
                     SkyHubTheme.TEXT_PRIMARY);
             }
         } else {
-            g.centeredText(font, "No settings matched.", cx, cy + 16, SkyHubTheme.TEXT_SECONDARY);
+            g.centeredText(font, isSearching() ? "No settings or HUDs matched." : "No settings matched.", cx, cy + 16, SkyHubTheme.TEXT_SECONDARY);
             String hint = isSearching() ? (isScopedToMod() ? "Try fewer words or choose SkyHub for all mods."
                 : "Try fewer words or remove the @mod filter.") : "Try another search or category.";
             g.centeredText(font, SkyHubTheme.truncate(font, hint, contentW - 12), cx, cy + 32, SkyHubTheme.TEXT_MUTED);
@@ -1465,7 +1475,7 @@ public final class SkyHubScreen extends Screen {
         }
 
         // 5. Fallback big button when selected mod has 0 settings
-        if (selectedMod != null && selectedMod.settingCount() == 0 && visibleRows.isEmpty() && selectedMod.hasNativeMenu()) {
+        if (!isSearching() && selectedMod != null && selectedMod.settingCount() == 0 && visibleRows.isEmpty() && selectedMod.hasNativeMenu()) {
             int cx = contentX + contentW / 2;
             int cy = listY + (listH - 96) / 2;
             int bw = 160;
@@ -1514,6 +1524,7 @@ public final class SkyHubScreen extends Screen {
                     } else if (row instanceof SettingTreeBuilder.NoticeItemRow noticeRow) {
                         closeInlineStringEditor(true);
                         if (noticeRow.widget() != null && button == 0) {
+                            selectedResult = visibleRows.indexOf(noticeRow);
                             openHudResult(noticeRow.widget());
                             return true;
                         }
@@ -1555,6 +1566,12 @@ public final class SkyHubScreen extends Screen {
         searchBox.setValue("");
         setFocused(null);
         locatedEntry = entry;
+        for (int i = 0; i < visibleScopedCategories.size(); i++) {
+            if (visibleScopedCategories.get(i).name().equals(selectedScopedCategory)) {
+                sidebarScroll = (i + 1) * SIDEBAR_ROW_H + 10 - sidebarListH;
+                break;
+            }
+        }
         SettingTreeBuilder.expandPath(sectionRoots, entry, expandedSections);
         rebuildVisibleRows();
         int top = 6;
@@ -1784,6 +1801,13 @@ public final class SkyHubScreen extends Screen {
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
+    private void revealSelectedResult() {
+        int stride = visibleRows.getFirst().height() + 4;
+        int top = selectedResult * stride;
+        listScroll = Math.max(top + 6 + stride - (bodyH - DETAIL_BANNER_H), Math.min(listScroll, top));
+        clampScrolls();
+    }
+
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
@@ -1806,10 +1830,7 @@ public final class SkyHubScreen extends Screen {
         if (!modDropdownOpen && isSearching() && !visibleRows.isEmpty()) {
             if (key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_UP) {
                 selectedResult = Math.clamp(selectedResult + (key == GLFW.GLFW_KEY_DOWN ? 1 : -1), 0, visibleRows.size() - 1);
-                int stride = visibleRows.getFirst().height() + 4;
-                int top = 6 + selectedResult * stride;
-                listScroll = Math.max(top + stride - listH, Math.min(listScroll, top - 4));
-                clampScrolls();
+                revealSelectedResult();
                 return true;
             }
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {

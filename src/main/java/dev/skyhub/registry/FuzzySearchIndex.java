@@ -36,7 +36,6 @@ public final class FuzzySearchIndex {
 
     private static final Set<String> FRAMEWORK_TAGS = Set.of("midnightlib", "moulconfig", "dandelion", "resourcefulconfig", "module");
     private static final Pattern SEPARATORS = Pattern.compile("[\\s_./›>:-]+");
-    private static final Pattern CAMEL_CASE = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])");
 
     private static String normalize(String text) {
         return SEPARATORS.matcher(text.toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
@@ -46,7 +45,7 @@ public final class FuzzySearchIndex {
                             String[] words, String initials, String feature, String category, String section,
                             String mod, String modId, String alias, List<String> tags, String description) {
         static Document of(SettingEntry entry) {
-            String title = normalize(CAMEL_CASE.matcher(entry.name()).replaceAll(" "));
+            String title = normalize(SearchQuery.splitWords(entry.name()));
             String feature = normalize(entry.leafContext());
             boolean moduleSuffix = title.endsWith(" (module)");
             if (moduleSuffix) title = title.substring(0, title.length() - " (module)".length());
@@ -85,16 +84,11 @@ public final class FuzzySearchIndex {
     }
 
     public List<SettingEntry> search(FilterOptions opts) {
-        String query = opts.query() == null ? "" : normalize(opts.query());
-        if (query.isEmpty() && opts.query() != null && !opts.query().isBlank()) return List.of();
-        List<String> terms = new ArrayList<>();
-        List<String> mods = new ArrayList<>();
-        for (String token : query.split(" ")) {
-            if (token.startsWith("@")) mods.add(token.substring(1));
-            else if (!token.isBlank()) terms.add(token);
-        }
-        String titleQuery = String.join(" ", terms);
-        String[] tokens = terms.toArray(String[]::new);
+        SearchQuery parsed = SearchQuery.parse(opts.query());
+        List<String> mods = parsed.mods().stream().map(FuzzySearchIndex::normalize).toList();
+        String titleQuery = normalize(SearchQuery.splitWords(parsed.text()));
+        if ((titleQuery.isEmpty() && !parsed.text().isEmpty()) || mods.contains("")) return List.of();
+        String[] tokens = titleQuery.isEmpty() ? new String[0] : titleQuery.split(" ");
         String withoutMod = tokens.length > 1 ? titleQuery.substring(tokens[0].length() + 1) : titleQuery;
         List<SearchMatch> matches = new ArrayList<>(Math.min(documents.size(), 256));
         for (Document document : documents) {
@@ -109,7 +103,7 @@ public final class FuzzySearchIndex {
             if (match != null) matches.add(match);
         }
 
-        if (query.isEmpty()) {
+        if (titleQuery.isEmpty() && mods.isEmpty()) {
             matches.sort(Comparator
                 .comparing((SearchMatch m) -> !opts.favoriteModIds().contains(m.entry().modId()))
                 .thenComparingInt(m -> ModCatalog.sortPriority(m.entry().modId()))
@@ -149,7 +143,7 @@ public final class FuzzySearchIndex {
         if (tokens.length == 0) return new SearchMatch(d, 0, Quality.DIRECT);
         int score = titleBonus(d.title(), query);
         if (d.moduleToggle()) score = Math.max(score, titleBonus(d.feature(), query));
-        boolean exact = score == 2000 || d.category().equals(query) || d.feature().equals(query);
+        boolean exact = score == 2000;
         Quality quality = exact ? Quality.EXACT : Quality.DIRECT;
         for (String token : tokens) {
             int best = matchField(d.title(), token, 500, 320, 180);
@@ -160,7 +154,7 @@ public final class FuzzySearchIndex {
             if (d.alias().startsWith(token)) best = Math.max(best, d.alias().equals(token) ? 260 : 180);
             for (String tag : d.tags()) best = Math.max(best, matchField(tag, token, 300, 200, 120));
             if (token.length() >= 2 && token.length() <= 3 && d.initials().equals(token)) best = Math.max(best, 280);
-            if (best == 0 && token.length() >= 5 && token.endsWith("s") && !token.endsWith("ss")) {
+            if (best == 0 && SearchQuery.plural(token)) {
                 String singular = token.substring(0, token.length() - 1);
                 if (d.title().contains(singular) || d.category().contains(singular) || d.section().contains(singular)) best = 150;
             }

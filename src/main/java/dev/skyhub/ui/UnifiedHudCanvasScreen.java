@@ -110,6 +110,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
     private int sidebar;
     private HudViewport view;
     private String widgetQuery = "";
+    private HudWidget linkedWidget;
     private HudSearchIndex widgetIndex;
     private List<HudWidget> widgetMatches = List.of();
     private int listScroll;
@@ -136,6 +137,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
     static UnifiedHudCanvasScreen forWidget(Screen parent, HudWidget widget) {
         var screen = new UnifiedHudCanvasScreen(parent, widget.modId());
         screen.widgetQuery = widget.name();
+        screen.linkedWidget = widget;
         screen.selectedWidget = widget;
         return screen;
     }
@@ -253,6 +255,10 @@ public final class UnifiedHudCanvasScreen extends Screen {
     private void selectWidget(HudWidget widget) {
         selectedWidget = widget;
         searching = false;
+        revealWidget(widget);
+    }
+
+    private void revealWidget(HudWidget widget) {
         int y = widgetMatches.indexOf(widget) * ROW;
         listScroll = Math.max(y + ROW - listHeight(), Math.min(listScroll, y));
     }
@@ -262,11 +268,15 @@ public final class UnifiedHudCanvasScreen extends Screen {
     }
 
     private void filterWidgetList() {
-        widgetMatches = widgetQuery.isBlank() ? visibleWidgets : widgetIndex.search(
-            new FuzzySearchIndex.FilterOptions(widgetQuery, null, null, SkyHubConfig.get().favoriteMods()), HudSearchIndex.Surface.EDITOR);
+        if (linkedWidget != null) {
+            widgetMatches = visibleWidgets.contains(linkedWidget) ? List.of(linkedWidget) : List.of();
+        } else {
+            widgetMatches = widgetQuery.isBlank() ? visibleWidgets : widgetIndex.search(
+                new FuzzySearchIndex.FilterOptions(widgetQuery, null, null, SkyHubConfig.get().favoriteMods()), HudSearchIndex.Surface.EDITOR);
+        }
         listScroll = 0;
         if (selectedWidget != null) {
-            if (widgetMatches.contains(selectedWidget)) selectWidget(selectedWidget);
+            if (widgetMatches.contains(selectedWidget)) revealWidget(selectedWidget);
             else selectedWidget = null;
         }
     }
@@ -752,6 +762,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             if (my < LIST_TOP) {
                 searching = true;
                 if (mx >= sidebar - 24) {
+                    linkedWidget = null;
                     widgetQuery = "";
                     filterWidgetList();
                 }
@@ -947,6 +958,10 @@ public final class UnifiedHudCanvasScreen extends Screen {
         expanded = false;
         searching = true;
         computeToolbarLayout();
+        if (linkedWidget != null) {
+            linkedWidget = null;
+            widgetQuery = "";
+        }
         if (widgetQuery.length() < 60 && !Character.isISOControl(event.codepoint())) {
             widgetQuery += Character.toString(event.codepoint());
             filterWidgetList();
@@ -962,7 +977,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             if (index < widgetMatches.size()) selectWidget(widgetMatches.get(index));
             return true;
         }
-        if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_ESCAPE && !widgetQuery.isEmpty()) {
+        if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_ESCAPE && linkedWidget == null && !widgetQuery.isEmpty()) {
             widgetQuery = "";
             filterWidgetList();
             searching = false;
@@ -970,6 +985,8 @@ public final class UnifiedHudCanvasScreen extends Screen {
         }
         if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_BACKSPACE) {
             if (!widgetQuery.isEmpty()) {
+                linkedWidget = null;
+                searching = true;
                 widgetQuery = widgetQuery.substring(0, widgetQuery.offsetByCodePoints(widgetQuery.length(), -1));
                 filterWidgetList();
             }
