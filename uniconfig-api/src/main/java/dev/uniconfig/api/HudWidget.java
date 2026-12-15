@@ -1,4 +1,4 @@
-package dev.skyhub.model;
+package dev.uniconfig.api;
 
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -16,7 +16,6 @@ public final class HudWidget {
     private final String id;
     private final String modId;
     private final String modName;
-    private final int modAccentColor;
     private final String name;
     private final String category;
     private final BooleanSupplier enabledGetter;
@@ -37,7 +36,6 @@ public final class HudWidget {
         this.id = Objects.requireNonNull(b.id, "id");
         this.modId = Objects.requireNonNull(b.modId, "modId");
         this.modName = Objects.requireNonNull(b.modName, "modName");
-        this.modAccentColor = b.modAccentColor;
         this.name = Objects.requireNonNull(b.name, "name");
         this.category = b.category != null ? b.category : "HUD";
         this.enabledGetter = b.enabledGetter != null ? b.enabledGetter : () -> true;
@@ -57,7 +55,6 @@ public final class HudWidget {
     public String id() { return id; }
     public String modId() { return modId; }
     public String modName() { return modName; }
-    public int modAccentColor() { return modAccentColor; }
     public String name() { return name; }
     public String category() { return category; }
     public boolean canToggle() { return enabledSetter != null; }
@@ -175,7 +172,6 @@ public final class HudWidget {
         private String id;
         private String modId;
         private String modName;
-        private int modAccentColor = 0xFF38BDF8;
         private String name;
         private String category = "HUD";
         private BooleanSupplier enabledGetter;
@@ -194,7 +190,6 @@ public final class HudWidget {
         public Builder id(String id) { this.id = id; return this; }
         public Builder modId(String modId) { this.modId = modId; return this; }
         public Builder modName(String modName) { this.modName = modName; return this; }
-        public Builder modAccentColor(int color) { this.modAccentColor = color; return this; }
         public Builder name(String name) { this.name = name; return this; }
         public Builder category(String category) { this.category = category; return this; }
         public Builder enabled(BooleanSupplier getter, Consumer<Boolean> setter) {

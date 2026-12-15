@@ -1,11 +1,11 @@
 package dev.skyhub.config;
 
-import dev.skyhub.model.AdapterHealth;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingAccess;
-import dev.skyhub.model.SettingEntry;
-import dev.skyhub.model.SettingType;
 import dev.skyhub.ui.SettingTreeBuilder;
+import dev.uniconfig.api.AdapterHealth;
+import dev.uniconfig.api.SettingAccess;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.api.SettingType;
+import dev.uniconfig.runtime.ModEntry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

@@ -1,11 +1,11 @@
 package dev.skyhub.adapter.framework;
 
-import dev.skyhub.adapter.AdapterContext;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingAccess;
-import dev.skyhub.model.SettingEntry;
-import dev.skyhub.model.SettingType;
 import dev.skyhub.util.Reflect;
+import dev.uniconfig.api.SettingAccess;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.api.SettingType;
+import dev.uniconfig.runtime.AdapterContext;
+import dev.uniconfig.runtime.ModEntry;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -243,7 +243,6 @@ public final class MoulConfigAdapter {
             .id(mod.modId() + ":mc:" + path)
             .modId(mod.modId())
             .modName(mod.displayName())
-            .modAccentColor(mod.accentColor())
             .category(categoryName)
             .subcategory(subcategory)
             .name(name)

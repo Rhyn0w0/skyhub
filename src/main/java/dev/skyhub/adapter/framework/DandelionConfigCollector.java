@@ -1,11 +1,11 @@
 package dev.skyhub.adapter.framework;
 
-import dev.skyhub.adapter.AdapterContext;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingAccess;
-import dev.skyhub.model.SettingEntry;
-import dev.skyhub.model.SettingType;
 import dev.skyhub.util.Reflect;
+import dev.uniconfig.api.SettingAccess;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.api.SettingType;
+import dev.uniconfig.runtime.AdapterContext;
+import dev.uniconfig.runtime.ModEntry;
 
 import java.awt.Color;
 import java.util.ArrayList;
@@ -228,7 +228,6 @@ public final class DandelionConfigCollector {
             .id(uniqueId)
             .modId(mod.modId())
             .modName(mod.displayName())
-            .modAccentColor(mod.accentColor())
             .category(categoryName)
             .subcategory(groupName)
             .modulePath(canonicalModPath)

@@ -1,17 +1,16 @@
-package dev.skyhub.model;
+package dev.uniconfig.api;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
 /**
- * Normalized representation of a single setting across any SkyBlock Enhanced mod.
+ * Normalized representation of a single setting across mods.
  */
 public final class SettingEntry {
     private final String id;
     private final String modId;
     private final String modName;
-    private final int modAccentColor;
     private final String category;
     private final String subcategory;
     private final String name;
@@ -31,7 +30,6 @@ public final class SettingEntry {
         this.id = Objects.requireNonNull(b.id, "id");
         this.modId = Objects.requireNonNull(b.modId, "modId");
         this.modName = Objects.requireNonNull(b.modName, "modName");
-        this.modAccentColor = b.modAccentColor;
         this.category = b.category != null && !b.category.isBlank() ? b.category : "General";
         this.subcategory = b.subcategory != null ? b.subcategory : "";
         this.name = Objects.requireNonNull(b.name, "name");
@@ -55,7 +53,6 @@ public final class SettingEntry {
     public String id() { return id; }
     public String modId() { return modId; }
     public String modName() { return modName; }
-    public int modAccentColor() { return modAccentColor; }
     public String category() { return category; }
     public String subcategory() { return subcategory; }
     public String name() { return name; }
@@ -251,8 +248,8 @@ public final class SettingEntry {
         if (ctx.isEmpty()) {
             return name;
         }
-        String normName = FeatureCategory.normalizeForMatch(name);
-        String normCtx = FeatureCategory.normalizeForMatch(ctx);
+        String normName = SettingText.normalizeForMatch(name);
+        String normCtx = SettingText.normalizeForMatch(ctx);
         if (normCtx.length() > 2 && normName.contains(normCtx)) {
             return name;
         }
@@ -487,7 +484,6 @@ public final class SettingEntry {
         private String id;
         private String modId;
         private String modName;
-        private int modAccentColor = 0xFF38BDF8;
         private String category = "General";
         private String subcategory = "";
         private String name;
@@ -506,7 +502,6 @@ public final class SettingEntry {
         public Builder id(String id) { this.id = id; return this; }
         public Builder modId(String modId) { this.modId = modId; return this; }
         public Builder modName(String modName) { this.modName = modName; return this; }
-        public Builder modAccentColor(int color) { this.modAccentColor = color; return this; }
         public Builder category(String category) { this.category = category; return this; }
         public Builder subcategory(String subcategory) { this.subcategory = subcategory; return this; }
         public Builder name(String name) { this.name = name; return this; }

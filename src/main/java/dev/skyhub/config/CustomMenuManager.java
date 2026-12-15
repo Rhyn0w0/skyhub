@@ -6,13 +6,13 @@ import com.google.gson.JsonParser;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import dev.skyhub.SkyHubClient;
-import dev.skyhub.model.AdapterHealth;
 import dev.skyhub.model.FeatureCategory;
 import dev.skyhub.model.ModCatalog;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingEntry;
 import dev.skyhub.ui.SettingTreeBuilder;
 import dev.skyhub.ui.SkyHubTheme;
+import dev.uniconfig.api.AdapterHealth;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.runtime.ModEntry;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -908,7 +908,7 @@ public final class CustomMenuManager {
                         "warn_unplaced\u001F" + (modIdx++),
                         readableModuleTitle(first),
                         1,
-                        first.modAccentColor(),
+                        ModCatalog.accentColor(first.modId()),
                         badge
                     );
                     modNode.setModulePath(me.getKey());
@@ -1171,7 +1171,7 @@ public final class CustomMenuManager {
                 : readableModuleTitle(first);
             String badge = ModCatalog.shortLabel(first.modId(), first.modName());
             SettingTreeBuilder.SectionNode node = new SettingTreeBuilder.SectionNode(
-                keyPrefix, title, depth, first.modAccentColor(), badge
+                keyPrefix, title, depth, ModCatalog.accentColor(first.modId()), badge
             );
             node.setModulePath(only.getKey());
             node.entries().addAll(entries);
@@ -1183,7 +1183,7 @@ public final class CustomMenuManager {
             SettingEntry first = rule.matchedEntries.getFirst();
             boolean singleMod = rule.matchedEntries.stream().allMatch(e -> e.modId().equals(first.modId()));
             String badge = singleMod ? ModCatalog.shortLabel(first.modId(), first.modName()) : null;
-            int accent = singleMod ? first.modAccentColor() : SkyHubTheme.ACCENT_CYAN;
+            int accent = singleMod ? ModCatalog.accentColor(first.modId()) : SkyHubTheme.ACCENT_CYAN;
             SettingTreeBuilder.SectionNode wrapper = new SettingTreeBuilder.SectionNode(
                 keyPrefix, customLabel, depth, accent, badge
             );
@@ -1198,7 +1198,7 @@ public final class CustomMenuManager {
                     keyPrefix + "\u001F" + (subIdx++),
                     readableModuleTitle(f),
                     depth + 1,
-                    f.modAccentColor(),
+                    ModCatalog.accentColor(f.modId()),
                     childBadge
                 );
                 child.setModulePath(me.getKey());
@@ -1220,7 +1220,7 @@ public final class CustomMenuManager {
                 keyPrefix + "_" + (subIdx++),
                 readableModuleTitle(f),
                 depth,
-                f.modAccentColor(),
+                ModCatalog.accentColor(f.modId()),
                 badge
             );
             node.setModulePath(me.getKey());
@@ -1262,7 +1262,7 @@ public final class CustomMenuManager {
                     "adapter_err:" + mod.modId(),
                     title,
                     detail,
-                    mod.shortLabel(),
+                    ModCatalog.shortLabel(mod.modId(), mod.displayName()),
                     degraded ? SkyHubTheme.ACCENT_AMBER : SkyHubTheme.ACCENT_RED,
                     mod.hasNativeMenu() ? "Native Menu \u2197" : null,
                     null,

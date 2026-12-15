@@ -1,7 +1,7 @@
-package dev.skyhub.model;
+package dev.uniconfig.api;
 
 /**
- * Normalized value types supported by SkyHub's inline controls.
+ * Normalized setting value types.
  */
 public enum SettingType {
     BOOLEAN,
