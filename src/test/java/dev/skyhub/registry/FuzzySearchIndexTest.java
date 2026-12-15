@@ -37,6 +37,70 @@ class FuzzySearchIndexTest {
     }
 
     @Test
+    void broadAndSpecificSearchesPrioritizeDifferentControls() {
+        var toggle = boolSetting("skyhanni", "SkyHanni", "Dungeon", "Trinity Helper", "Enabled", "", false);
+        var color = boolSetting("skyhanni", "SkyHanni", "Dungeon", "Trinity Helper", "Color", "", true);
+        var partial = boolSetting("odin", "Odin", "Other", "Trinity Helper Overlay", "", true);
+        var index = new FuzzySearchIndex(List.of(color, partial, toggle));
+        for (String query : List.of("trinity helper", "sh trinity helper", "dungeons")) {
+            assertEquals(toggle, index.search(new FuzzySearchIndex.FilterOptions(query, null)).getFirst(), query);
+        }
+        assertEquals(List.of(color), index.search(new FuzzySearchIndex.FilterOptions("trinity color", null)));
+    }
+
+    @Test
+    void searchingDoesNotReadLiveSettings() {
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        var entry = SettingEntry.builder().id("test").modId("odin").modName("Odin").name("Solver")
+            .type(SettingType.BOOLEAN).access(new SettingAccess() {
+                @Override public Object get() { reads.incrementAndGet(); return false; }
+                @Override public boolean set(Object value) { return false; }
+            }).build();
+        assertEquals(List.of(entry), FuzzySearchIndex.filter(List.of(entry), new FuzzySearchIndex.FilterOptions("solver", null)));
+        assertEquals(0, reads.get());
+    }
+
+    @Test
+    void directMatchesBeatShallowDescriptionAndFuzzyHits() {
+        var mention = boolSetting("odin", "Odin", "Dungeon", "Hints", "Terminal helper", true);
+        var fuzzy = boolSetting("odin", "Odin", "Dungeon", "Termxnal", "", true);
+        var direct = boolSetting("odin", "Odin", "Dungeon", "Puzzles > Solver", "Terminal", "", false);
+        var index = new FuzzySearchIndex(List.of(mention, fuzzy, direct));
+
+        assertEquals(direct, index.search(new FuzzySearchIndex.FilterOptions("terminal", null)).getFirst());
+    }
+
+    @Test
+    void acceptsCommonTyposAndAbbreviationsWithoutDroppingOtherTerms() {
+        var solver = boolSetting("odin", "Odin", "Dungeon", "Terminal Solver", "", false);
+        var index = new FuzzySearchIndex(List.of(solver));
+        for (String query : List.of("terimnal", "termnal", "termxnal", "terminall", "TS", "odin terimnal")) {
+            assertEquals(List.of(solver), index.search(new FuzzySearchIndex.FilterOptions(query, null)), query);
+        }
+        assertTrue(index.search(new FuzzySearchIndex.FilterOptions("terimnal garden", null)).isEmpty());
+    }
+
+    @Test
+    void matchesTechnicalNamesAndPaths() {
+        var entry = boolSetting("odin", "Odin", "Dungeon", "SecretWaypoints", "", false);
+        var index = new FuzzySearchIndex(List.of(entry));
+        for (String query : List.of("secret_waypoints", "SecretWaypoints", "dungeon.secret-waypoints", "waypoints secret")) {
+            assertEquals(List.of(entry), index.search(new FuzzySearchIndex.FilterOptions(query, null)), query);
+        }
+    }
+
+    @Test
+    void modFilterIsExplicitAndRespectsScopeAndEnabledMods() {
+        var sh = boolSetting("skyhanni", "SkyHanni", "Garden", "Farm", "", false);
+        var other = boolSetting("odin", "Odin", "Garden", "SkyHanni Farm", "", false);
+        var index = new FuzzySearchIndex(List.of(sh, other));
+        assertEquals(List.of(sh), index.search(new FuzzySearchIndex.FilterOptions("@sh farm", null)));
+        assertEquals(List.of(sh), index.search(new FuzzySearchIndex.FilterOptions("farm @SkyHanni", null)));
+        assertTrue(index.search(new FuzzySearchIndex.FilterOptions("@sh", "odin")).isEmpty());
+        assertTrue(index.search(new FuzzySearchIndex.FilterOptions("@sh", null, id -> false, Set.of())).isEmpty());
+    }
+
+    @Test
     void ranksShallowerResultsAndModuleTogglesBeforeIndividualSettings() {
         var category = boolSetting("odin", "Odin", "Dungeon", "Overview", "", true);
         var section = boolSetting("odin", "Odin", "Dungeon", "Puzzles", "Hints", "", true);

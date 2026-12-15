@@ -9,7 +9,8 @@ A unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for po
 - **Unified Settings Hub & Global Fuzzy Search (`\`, `/skyhub`, or `/skyhub config`)**
   - Activity sidebar with **recursive collapsible sections**, grouped setting cards, and a bundled **`Default`** layout organized by SkyBlock activity across all installed mods.
   - Pick a mod from the **SkyHub** dropdown to browse its native categories. Press Tab to edit that mod’s HUDs, then Tab again to return.
-  - Global multi-token fuzzy search across all indexed mods (e.g. `odin term`, `sh farm`, `sb solver`, `pwdr`) shows editable matches in relevance order. Press Escape to clear the search.
+  - Start typing to search settings. Try `odin term`, `sh farm`, or `pwdr`. Use `@odin solver` or `@sh garden` to limit matches to one mod. Search recognizes short initials, plural forms, and common typos.
+  - Edit results directly, or click a result’s path to open its section alongside related controls. Use ↑/↓ to select a result and Enter to locate it. Ctrl/Cmd+F selects the query and Escape clears it.
   - Inline live controls (boolean toggles, numeric sliders + step buttons, enum cyclers, inline string editing, color swatches, reset-to-default).
 - **Unified Drag-and-Drop HUD Canvas (`]` or `/skyhub hud`)**
   - Manage HUD positions and scales across **SkyHanni**, **Skyblocker**, **Odin**, **SkyOcean**, **CustomScoreboard**, and **Stella** on one shared canvas. Moving CustomScoreboard switches both alignment settings to Free Move.

@@ -30,6 +30,20 @@ class SettingTreeBuilderTest {
     }
 
     @Test
+    void locatingAResultOpensItsAncestorsAndShowsSiblingControls() {
+        var target = setting("odin", "Odin", "Dungeon", "Puzzles > Terminal", "Color");
+        var sibling = setting("odin", "Odin", "Dungeon", "Puzzles > Terminal", "Scale");
+        var other = setting("odin", "Odin", "Dungeon", "Puzzles > Water", "Color");
+        var roots = SettingTreeBuilder.buildTree(List.of(target, sibling, other), false, "Dungeon");
+        var expanded = new HashSet<String>();
+        assertTrue(SettingTreeBuilder.expandPath(roots, target, expanded));
+        var controls = SettingTreeBuilder.flatten(roots, expanded, false).stream()
+            .filter(SettingTreeBuilder.SettingItemRow.class::isInstance)
+            .map(row -> ((SettingTreeBuilder.SettingItemRow) row).entry()).toList();
+        assertEquals(List.of(target, sibling), controls);
+    }
+
+    @Test
     void buildsRecursiveCollapsibleSectionsAndFlattensCorrectly() {
         List<SettingEntry> entries = List.of(
             setting("skyhanni", "SkyHanni", "Ashfang", "Gravity Orbs", "Enabled"),

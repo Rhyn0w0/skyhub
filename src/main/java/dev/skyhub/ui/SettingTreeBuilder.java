@@ -126,6 +126,16 @@ public final class SettingTreeBuilder {
 
     private SettingTreeBuilder() {}
 
+    static boolean expandPath(Iterable<SectionNode> nodes, SettingEntry target, Set<String> expanded) {
+        for (SectionNode node : nodes) {
+            if (node.entries().contains(target) || expandPath(node.children().values(), target, expanded)) {
+                expanded.add(node.key());
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Builds top-level SectionNodes recursively from filtered settings, preserving native insertion order.
      *
