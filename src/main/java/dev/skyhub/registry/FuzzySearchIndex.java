@@ -2,6 +2,7 @@ package dev.skyhub.registry;
 
 import dev.skyhub.model.ModCatalog;
 import dev.skyhub.model.SettingEntry;
+import dev.skyhub.model.SettingType;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,7 +33,15 @@ public final class FuzzySearchIndex {
         }
     }
 
-    public record SearchMatch(SettingEntry entry, int score) {}
+    public record SearchMatch(SettingEntry entry, int score, int depth, boolean moduleToggle) {
+        public SearchMatch(SettingEntry entry, int score) {
+            this(entry, score, (int) entry.modulePath().chars().filter(c -> c == '.').count(),
+                entry.type() == SettingType.BOOLEAN && switch (entry.name().toLowerCase(Locale.ROOT)) {
+                    case "enabled", "enable", "toggle", "active" -> true;
+                    default -> entry.name().endsWith(" (Module)");
+                });
+        }
+    }
 
     private FuzzySearchIndex() {}
 
@@ -77,7 +86,9 @@ public final class FuzzySearchIndex {
                 .thenComparing(m -> m.entry().name(), String.CASE_INSENSITIVE_ORDER));
         } else {
             matches.sort(Comparator
-                .comparingInt(SearchMatch::score).reversed()
+                .comparingInt(SearchMatch::depth)
+                .thenComparing(SearchMatch::moduleToggle, Comparator.reverseOrder())
+                .thenComparing(Comparator.comparingInt(SearchMatch::score).reversed())
                 .thenComparing((SearchMatch m) -> !opts.favoriteModIds().contains(m.entry().modId()))
                 .thenComparingInt(m -> ModCatalog.sortPriority(m.entry().modId()))
                 .thenComparing(m -> m.entry().name(), String.CASE_INSENSITIVE_ORDER));

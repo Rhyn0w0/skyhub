@@ -14,12 +14,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class FuzzySearchIndexTest {
 
     private static SettingEntry boolSetting(String modId, String modName, String cat, String name, String desc, boolean initial) {
+        return boolSetting(modId, modName, cat, "", name, desc, initial);
+    }
+
+    private static SettingEntry boolSetting(String modId, String modName, String cat, String subcategory, String name, String desc, boolean initial) {
         AtomicBoolean state = new AtomicBoolean(initial);
         return SettingEntry.builder()
             .id(modId + ":" + cat + ":" + name)
             .modId(modId)
             .modName(modName)
             .category(cat)
+            .subcategory(subcategory)
             .name(name)
             .description(desc)
             .type(SettingType.BOOLEAN)
@@ -29,6 +34,20 @@ class FuzzySearchIndexTest {
                 @Override public Object defaultValue() { return false; }
             })
             .build();
+    }
+
+    @Test
+    void ranksShallowerResultsAndModuleTogglesBeforeIndividualSettings() {
+        var category = boolSetting("odin", "Odin", "Dungeon", "Overview", "", true);
+        var section = boolSetting("odin", "Odin", "Dungeon", "Puzzles", "Hints", "", true);
+        var module = boolSetting("odin", "Odin", "Dungeon", "Puzzles > Solver", "Solver (Module)", "", true);
+        var exact = boolSetting("odin", "Odin", "Dungeon", "Puzzles > Solver", "Dungeon", "", true);
+        var partial = boolSetting("odin", "Odin", "Dungeon", "Puzzles > Solver", "Dungeon Map", "", true);
+
+        var results = FuzzySearchIndex.filter(List.of(partial, exact, module, section, category),
+            new FuzzySearchIndex.FilterOptions("dungeon", null));
+
+        assertEquals(List.of(category, section, module, exact, partial), results);
     }
 
     @Test
