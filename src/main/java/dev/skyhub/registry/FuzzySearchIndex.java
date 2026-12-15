@@ -1,7 +1,7 @@
 package dev.skyhub.registry;
 
 import dev.skyhub.model.ModCatalog;
-import dev.skyhub.model.SettingEntry;
+import dev.uniconfig.api.SettingEntry;
 
 import java.util.ArrayList;
 import java.util.Comparator;

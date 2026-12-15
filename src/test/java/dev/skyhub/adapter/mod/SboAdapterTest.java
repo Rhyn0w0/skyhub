@@ -1,9 +1,9 @@
 package dev.skyhub.adapter.mod;
 
-import dev.skyhub.adapter.AdapterContext;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingEntry;
-import dev.skyhub.model.SettingType;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.api.SettingType;
+import dev.uniconfig.runtime.AdapterContext;
+import dev.uniconfig.runtime.ModEntry;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

@@ -1,8 +1,9 @@
 package dev.skyhub.ui;
 
 import dev.skyhub.config.SkyHubConfig;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.registry.UnifiedRegistry;
+import dev.skyhub.model.ModCatalog;
+import dev.skyhub.registry.SkyHubRegistry;
+import dev.uniconfig.runtime.ModEntry;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -55,16 +56,16 @@ public final class SkyHubModsScreen extends Screen {
 
     @Override
     protected void init() {
-        UnifiedRegistry.getInstance().ensureInitialized();
+        SkyHubRegistry.INSTANCE.ensureInitialized();
         SkyHubConfig cfg = SkyHubConfig.get();
 
         // Snapshot sorted mod order on open so rows don't jump while clicking stars/toggles
-        List<ModEntry> sorted = new ArrayList<>(UnifiedRegistry.getInstance().mods());
+        List<ModEntry> sorted = new ArrayList<>(SkyHubRegistry.INSTANCE.mods());
         sorted.sort(Comparator
             .comparing((ModEntry m) -> !cfg.isModFavorite(m.modId()))
             .thenComparing((ModEntry m) -> !cfg.isModEnabled(m.modId()))
             .thenComparing((ModEntry m) -> m.settingCount() == 0 && m.hudWidgetCount() == 0)
-            .thenComparingInt(ModEntry::sortPriority)
+            .thenComparingInt(m -> ModCatalog.sortPriority(m.modId()))
             .thenComparing(ModEntry::displayName, String.CASE_INSENSITIVE_ORDER));
         allMods = List.copyOf(sorted);
 
@@ -135,7 +136,7 @@ public final class SkyHubModsScreen extends Screen {
             for (ModEntry m : allMods) {
                 if (m.displayName().toLowerCase(Locale.ROOT).contains(q)
                     || m.modId().toLowerCase(Locale.ROOT).contains(q)
-                    || m.shortLabel().toLowerCase(Locale.ROOT).contains(q)) {
+                    || ModCatalog.shortLabel(m.modId(), m.displayName()).toLowerCase(Locale.ROOT).contains(q)) {
                     out.add(m);
                 }
             }
@@ -251,8 +252,8 @@ public final class SkyHubModsScreen extends Screen {
                     // 2. Mod accent bar
                     int accentX = starX + STAR_W + 5;
                     int accentColor = enabled
-                        ? mod.accentColor()
-                        : SkyHubTheme.withAlpha(mod.accentColor(), 0x55);
+                        ? ModCatalog.accentColor(mod.modId())
+                        : SkyHubTheme.withAlpha(ModCatalog.accentColor(mod.modId()), 0x55);
                     g.fill(accentX, y + 4, accentX + 3, y + ROW_CARD_H - 4, accentColor);
 
                     // 3. Right-side ON/OFF toggle pill

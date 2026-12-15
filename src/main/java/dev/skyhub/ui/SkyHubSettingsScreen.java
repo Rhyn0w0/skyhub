@@ -3,7 +3,7 @@ package dev.skyhub.ui;
 import dev.skyhub.SkyHubClient;
 import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
-import dev.skyhub.registry.UnifiedRegistry;
+import dev.skyhub.registry.SkyHubRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -43,7 +43,7 @@ public final class SkyHubSettingsScreen extends Screen {
     @Override
     protected void init() {
         CustomMenuManager.getInstance().reload();
-        UnifiedRegistry.getInstance().ensureInitialized();
+        SkyHubRegistry.INSTANCE.ensureInitialized();
 
         int left = (width - FULL_WIDTH) / 2;
         int right = left + HALF_WIDTH + GAP;

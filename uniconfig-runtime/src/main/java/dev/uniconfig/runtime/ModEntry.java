@@ -1,18 +1,17 @@
-package dev.skyhub.model;
+package dev.uniconfig.runtime;
 
+import dev.uniconfig.api.AdapterHealth;
 import net.minecraft.client.gui.screens.Screen;
 
 import java.util.function.Function;
 
 /**
- * Normalized metadata and runtime state for an installed mod visible in SkyHub.
+ * Normalized metadata and runtime state for an installed mod.
  */
 public final class ModEntry {
     private final String modId;
     private final String displayName;
     private final String version;
-    private final int accentColor;
-    private final int sortPriority;
 
     private String adapterName = "Fallback";
     private AdapterHealth health = AdapterHealth.FALLBACK_ONLY;
@@ -29,18 +28,11 @@ public final class ModEntry {
         this.modId = modId;
         this.displayName = displayName != null && !displayName.isBlank() ? displayName : modId;
         this.version = version != null ? version : "";
-        this.accentColor = ModCatalog.accentColor(modId);
-        this.sortPriority = ModCatalog.sortPriority(modId);
-        this.nativeConfigCommand = ModCatalog.nativeConfigCommand(modId);
-        this.nativeHudCommand = ModCatalog.nativeHudCommand(modId);
     }
 
     public String modId() { return modId; }
     public String displayName() { return displayName; }
     public String version() { return version; }
-    public int accentColor() { return accentColor; }
-    public int sortPriority() { return sortPriority; }
-    public String shortLabel() { return ModCatalog.shortLabel(modId, displayName); }
 
     public String adapterName() { return adapterName; }
     public AdapterHealth health() { return health; }

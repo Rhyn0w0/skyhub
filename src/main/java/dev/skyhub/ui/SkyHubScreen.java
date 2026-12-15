@@ -4,10 +4,12 @@ import dev.skyhub.SkyHubClient;
 import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
 import dev.skyhub.model.ModCatalog;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingEntry;
 import dev.skyhub.registry.FuzzySearchIndex;
-import dev.skyhub.registry.UnifiedRegistry;
+import dev.skyhub.registry.SkyHubRegistry;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.api.SettingType;
+import dev.uniconfig.runtime.ModEntry;
+import dev.uniconfig.runtime.UnifiedRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -102,7 +104,7 @@ public final class SkyHubScreen extends Screen {
 
     @Override
     protected void init() {
-        UnifiedRegistry.getInstance().ensureInitialized();
+        SkyHubRegistry.INSTANCE.ensureInitialized();
         computeLayout();
 
         String prevQuery = searchBox != null ? searchBox.getValue() : "";
@@ -177,7 +179,7 @@ public final class SkyHubScreen extends Screen {
 
     private void searchSettings(String query) {
         SkyHubConfig cfg = SkyHubConfig.get();
-        filteredSettings = UnifiedRegistry.getInstance().search(new FuzzySearchIndex.FilterOptions(
+        filteredSettings = FuzzySearchIndex.filter(SkyHubRegistry.INSTANCE.settings(), new FuzzySearchIndex.FilterOptions(
             query.trim(), scopedModId, cfg::isModEnabled, cfg.favoriteMods()));
         if (!hiddenSettingIds.isEmpty()) {
             filteredSettings = filteredSettings.stream().filter(s -> !hiddenSettingIds.contains(s.id())).toList();
@@ -185,7 +187,7 @@ public final class SkyHubScreen extends Screen {
     }
 
     private void rebuildFilteredViews(boolean resetExpansion) {
-        UnifiedRegistry reg = UnifiedRegistry.getInstance();
+        UnifiedRegistry reg = SkyHubRegistry.INSTANCE;
         SkyHubConfig cfg = SkyHubConfig.get();
 
         activeCustomMenu = cfg.hasCustomMenu()
@@ -201,7 +203,7 @@ public final class SkyHubScreen extends Screen {
         modsOut.sort(Comparator
             .comparing((ModEntry m) -> !cfg.isModFavorite(m.modId()))
             .thenComparing((ModEntry m) -> m.settingCount() == 0 && m.hudWidgetCount() == 0)
-            .thenComparingInt(ModEntry::sortPriority)
+            .thenComparingInt(m -> ModCatalog.sortPriority(m.modId()))
             .thenComparing(ModEntry::displayName, String.CASE_INSENSITIVE_ORDER));
         visibleMods = modsOut;
 
@@ -445,10 +447,10 @@ public final class SkyHubScreen extends Screen {
         g.horizontalLine(panelX, panelX + panelW - 1, bodyY, SkyHubTheme.BORDER_SUBTLE);
 
         int pillY = panelY + 7;
-        ModEntry scopedMod = isScopedToMod() ? UnifiedRegistry.getInstance().mod(scopedModId) : null;
+        ModEntry scopedMod = isScopedToMod() ? SkyHubRegistry.INSTANCE.mod(scopedModId) : null;
         boolean brandHovered = mouseX >= brandDropX && mouseX <= brandDropX + brandDropW
             && mouseY >= pillY && mouseY <= pillY + 20;
-        int brandAccent = scopedMod != null ? scopedMod.accentColor() : SkyHubTheme.ACCENT_CYAN;
+        int brandAccent = scopedMod != null ? ModCatalog.accentColor(scopedMod.modId()) : SkyHubTheme.ACCENT_CYAN;
         SkyHubTheme.drawBox(
             g, brandDropX, pillY, brandDropW, 20,
             (modDropdownOpen || brandHovered) ? SkyHubTheme.CARD_HOVER : SkyHubTheme.CARD_BG,
@@ -560,7 +562,7 @@ public final class SkyHubScreen extends Screen {
                     && mouseY >= y && mouseY < y + DROPDOWN_ROW_H
                     && mouseY >= dy && mouseY <= dy + dh;
 
-                int accent = isSkyHub ? SkyHubTheme.ACCENT_CYAN : mod.accentColor();
+                int accent = isSkyHub ? SkyHubTheme.ACCENT_CYAN : ModCatalog.accentColor(mod.modId());
                 if (selected || hovered) {
                     SkyHubTheme.drawBox(
                         g, dx + 3, y + 1, dw - 6, DROPDOWN_ROW_H - 2,
@@ -638,8 +640,8 @@ public final class SkyHubScreen extends Screen {
     private void renderScopedModCategorySidebarItems(GuiGraphicsExtractor g, int startY, int mouseX, int mouseY) {
         int y = startY;
         boolean searching = isSearching();
-        ModEntry mod = UnifiedRegistry.getInstance().mod(scopedModId);
-        int accent = mod != null ? mod.accentColor() : SkyHubTheme.ACCENT_CYAN;
+        ModEntry mod = SkyHubRegistry.INSTANCE.mod(scopedModId);
+        int accent = mod != null ? ModCatalog.accentColor(mod.modId()) : SkyHubTheme.ACCENT_CYAN;
 
         for (int i = 0; i < visibleScopedCategories.size(); i++) {
             ModCategoryBucket bucket = visibleScopedCategories.get(i);
@@ -723,7 +725,7 @@ public final class SkyHubScreen extends Screen {
     }
 
     private ModEntry resolveActiveSingleMod() {
-        return isScopedToMod() ? UnifiedRegistry.getInstance().mod(scopedModId) : null;
+        return isScopedToMod() ? SkyHubRegistry.INSTANCE.mod(scopedModId) : null;
     }
 
     private int displayDepth(SettingTreeBuilder.VisibleRow row) {
@@ -904,7 +906,7 @@ public final class SkyHubScreen extends Screen {
                 boolean hov = mouseX >= x && mouseX <= x + w && mouseY >= by + 7 && mouseY <= by + 27;
                 SkyHubTheme.drawPill(g, font, x, by + 7, w, 20, "Menu \u2197",
                     hov ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.PANEL_BG,
-                    hov ? selectedMod.accentColor() : SkyHubTheme.BORDER_SUBTLE,
+                    hov ? ModCatalog.accentColor(selectedMod.modId()) : SkyHubTheme.BORDER_SUBTLE,
                     SkyHubTheme.TEXT_PRIMARY);
                 right = x - 6;
             }
@@ -1092,7 +1094,7 @@ public final class SkyHubScreen extends Screen {
         // Show compact colored mod badge when viewing cross-mod feature groups
         if (!isSearching() && resolveActiveSingleMod() == null && w - controlAreaW > 145) {
             String badge = ModCatalog.shortLabel(entry.modId(), entry.modName());
-            int bw = SkyHubTheme.drawBadge(g, font, titleX, titleY - 2, badge, entry.modAccentColor());
+            int bw = SkyHubTheme.drawBadge(g, font, titleX, titleY - 2, badge, ModCatalog.accentColor(entry.modId()));
             titleX += bw + 5;
         }
 
@@ -1167,7 +1169,7 @@ public final class SkyHubScreen extends Screen {
                 int fillW = (int) Math.round((sliderW - 2) * ratio);
                 if (fillW > 0) {
                     g.fill(sliderX + 1, ctrlY + 1, sliderX + 1 + fillW, ctrlY + 19,
-                        SkyHubTheme.withAlpha(entry.modAccentColor(), 0x66));
+                        SkyHubTheme.withAlpha(ModCatalog.accentColor(entry.modId()), 0x66));
                 }
                 g.centeredText(font, entry.formattedValue(), sliderX + sliderW / 2, ctrlY + 6, SkyHubTheme.TEXT_PRIMARY);
             }
@@ -1223,8 +1225,8 @@ public final class SkyHubScreen extends Screen {
                 int by = cy + 54;
                 boolean hov = mouseX >= bx && mouseX <= bx + bw && mouseY >= by && mouseY <= by + 24;
                 SkyHubTheme.drawPill(g, font, bx, by, bw, 24, "Open Native Menu \u2197",
-                    hov ? SkyHubTheme.withAlpha(selectedMod.accentColor(), 0x55) : SkyHubTheme.withAlpha(selectedMod.accentColor(), 0x33),
-                    selectedMod.accentColor(),
+                    hov ? SkyHubTheme.withAlpha(ModCatalog.accentColor(selectedMod.modId()), 0x55) : SkyHubTheme.withAlpha(ModCatalog.accentColor(selectedMod.modId()), 0x33),
+                    ModCatalog.accentColor(selectedMod.modId()),
                     SkyHubTheme.TEXT_PRIMARY);
             }
         } else {
@@ -1318,7 +1320,7 @@ public final class SkyHubScreen extends Screen {
             if (mx >= btnRefreshX && mx <= btnRefreshX + btnRefreshSize) {
                 closeInlineStringEditor(true);
                 CustomMenuManager.getInstance().reload();
-                UnifiedRegistry.getInstance().refresh();
+                SkyHubRegistry.INSTANCE.refresh();
                 rebuildFilteredViews(false);
                 showToast("Reloaded registries & custom menus");
                 return true;
@@ -1507,7 +1509,7 @@ public final class SkyHubScreen extends Screen {
             return false;
         }
         if (notice.targetModId() != null) {
-            ModEntry mod = UnifiedRegistry.getInstance().mod(notice.targetModId());
+            ModEntry mod = SkyHubRegistry.INSTANCE.mod(notice.targetModId());
             if (mod != null && NativeMenuLauncher.openNativeConfig(mod, this)) {
                 return true;
             }
@@ -1549,7 +1551,7 @@ public final class SkyHubScreen extends Screen {
         boolean inCtrlY = my >= ctrlY && my <= ctrlY + 20;
 
         // Right-click only interacts with the ENUM cycle button (to step backward).
-        if (button != 0 && entry.type() != dev.skyhub.model.SettingType.ENUM) {
+        if (button != 0 && entry.type() != dev.uniconfig.api.SettingType.ENUM) {
             return false;
         }
 

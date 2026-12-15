@@ -1,4 +1,4 @@
-package dev.skyhub.adapter;
+package dev.uniconfig.runtime;
 
 /**
  * Contract for Tier-1 framework adapters, Tier-2 mod-specific adapters,

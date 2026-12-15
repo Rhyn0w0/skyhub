@@ -1,10 +1,11 @@
 package dev.skyhub.debug;
 
 import dev.skyhub.config.CustomMenuManager;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingAccess;
-import dev.skyhub.model.SettingEntry;
-import dev.skyhub.model.SettingType;
+import dev.uniconfig.api.AdapterHealth;
+import dev.uniconfig.api.SettingAccess;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.api.SettingType;
+import dev.uniconfig.runtime.ModEntry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -83,7 +84,7 @@ class MenuTreeDumperTest {
             """);
         ModEntry sh = new ModEntry("skyhanni", "SkyHanni", "9.6.0");
         sh.addAdapterError("SkyHanni failed (Boom)");
-        sh.setAdapterStatus("SkyHanni (fallback)", dev.skyhub.model.AdapterHealth.FALLBACK_ONLY, "Disabled");
+        sh.setAdapterStatus("SkyHanni (fallback)", dev.uniconfig.api.AdapterHealth.FALLBACK_ONLY, "Disabled");
 
         MenuTreeDumper.DumpResult res = MenuTreeDumper.dumpTo(
             tempDir,

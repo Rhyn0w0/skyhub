@@ -17,12 +17,13 @@ import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.ModuleCommand;
 import dev.skyhub.config.SkyHubConfig;
 import dev.skyhub.debug.MenuTreeDumper;
-import dev.skyhub.model.SettingEntry;
-import dev.skyhub.registry.UnifiedRegistry;
+import dev.skyhub.registry.SkyHubRegistry;
 import dev.skyhub.ui.SkyHubModsScreen;
 import dev.skyhub.ui.SkyHubScreen;
 import dev.skyhub.ui.SkyHubSettingsScreen;
 import dev.skyhub.ui.UnifiedHudCanvasScreen;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.runtime.UnifiedRegistry;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -67,7 +68,7 @@ public final class SkyHubClient implements ClientModInitializer {
                 autoDumpPending = false;
                 try {
                     CustomMenuManager.getInstance().reload();
-                    UnifiedRegistry.getInstance().refresh();
+                    SkyHubRegistry.INSTANCE.refresh();
                     MenuTreeDumper.DumpResult res = MenuTreeDumper.dumpLive(MenuTreeDumper.defaultOutputDir());
                     LOGGER.info("[SkyHub] Auto-dump complete: {} ({} settings, {} Other, {} duplicates)",
                         res.textFile(), res.totalSettings(), res.totalOtherBucketSettings(), res.duplicateTitleGroups());
@@ -92,7 +93,7 @@ public final class SkyHubClient implements ClientModInitializer {
     }
 
     private void registerAdapters() {
-        UnifiedRegistry registry = UnifiedRegistry.getInstance();
+        UnifiedRegistry registry = SkyHubRegistry.INSTANCE;
         registry.clearAdapters();
 
         // Tier-2: Mod-specific adapters (custom registries & HUD positions)
@@ -163,10 +164,10 @@ public final class SkyHubClient implements ClientModInitializer {
                         ))))
                 .then(ClientCommands.literal("reload").executes(ctx -> {
                     CustomMenuManager.getInstance().reload();
-                    UnifiedRegistry.getInstance().refresh();
-                    int settings = UnifiedRegistry.getInstance().settings().size();
-                    int huds = UnifiedRegistry.getInstance().hudWidgets().size();
-                    int mods = UnifiedRegistry.getInstance().mods().size();
+                    SkyHubRegistry.INSTANCE.refresh();
+                    int settings = SkyHubRegistry.INSTANCE.settings().size();
+                    int huds = SkyHubRegistry.INSTANCE.hudWidgets().size();
+                    int mods = SkyHubRegistry.INSTANCE.mods().size();
                     int menus = CustomMenuManager.getInstance().menus().size();
                     ctx.getSource().sendFeedback(Component.literal(
                         "\u00A7b[SkyHub]\u00A7r Reloaded " + settings + " settings, " + huds + " HUDs across " + mods + " mods (" + menus + " custom menus)."
@@ -185,7 +186,7 @@ public final class SkyHubClient implements ClientModInitializer {
     private int executeDumpCommand(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source) {
         try {
             CustomMenuManager.getInstance().reload();
-            UnifiedRegistry.getInstance().refresh();
+            SkyHubRegistry.INSTANCE.refresh();
             MenuTreeDumper.DumpResult res = MenuTreeDumper.dumpLive(MenuTreeDumper.defaultOutputDir());
             source.sendFeedback(Component.literal(
                 "\u00A7b[SkyHub]\u00A7r Dumped menu tree (" + res.totalSettings() + " settings, "
@@ -253,7 +254,7 @@ public final class SkyHubClient implements ClientModInitializer {
                 return 0;
             }
             case HIDE -> {
-                UnifiedRegistry.getInstance().ensureInitialized();
+                SkyHubRegistry.INSTANCE.ensureInitialized();
                 cfg.hideModuleOverride(parsed.path());
                 SkyHubConfig.save();
                 int matched = countMatchingSettings(parsed.path());
@@ -263,11 +264,11 @@ public final class SkyHubClient implements ClientModInitializer {
                 return 1;
             }
             case PLACE -> {
-                UnifiedRegistry.getInstance().ensureInitialized();
+                SkyHubRegistry.INSTANCE.ensureInitialized();
                 cfg.setModuleOverride(parsed.path(), parsed.section(), parsed.subsections());
                 String modId = ModuleCommand.extractModId(parsed.path());
                 boolean autoEnabled = false;
-                if (modId != null && UnifiedRegistry.getInstance().mod(modId) != null && !cfg.isModEnabled(modId)) {
+                if (modId != null && SkyHubRegistry.INSTANCE.mod(modId) != null && !cfg.isModEnabled(modId)) {
                     cfg.setModEnabled(modId, true);
                     autoEnabled = true;
                 }
@@ -294,7 +295,7 @@ public final class SkyHubClient implements ClientModInitializer {
 
     private static int countMatchingSettings(String path) {
         int count = 0;
-        for (SettingEntry entry : UnifiedRegistry.getInstance().settings()) {
+        for (SettingEntry entry : SkyHubRegistry.INSTANCE.settings()) {
             if (CustomMenuManager.matchPathSpecificity(path, entry) > 0) {
                 count++;
             }
@@ -312,7 +313,7 @@ public final class SkyHubClient implements ClientModInitializer {
         String prefixLower = prefix.toLowerCase(Locale.ROOT);
 
         SuggestionsBuilder sub = builder.createOffset(builder.getStart() + tokenStart);
-        UnifiedRegistry.getInstance().ensureInitialized();
+        SkyHubRegistry.INSTANCE.ensureInitialized();
         SkyHubConfig cfg = SkyHubConfig.get();
 
         if (activeIdx == 0) {
@@ -384,7 +385,7 @@ public final class SkyHubClient implements ClientModInitializer {
 
     private static Set<String> collectKnownModulePathSuggestions() {
         Set<String> out = new LinkedHashSet<>();
-        for (SettingEntry s : UnifiedRegistry.getInstance().settings()) {
+        for (SettingEntry s : SkyHubRegistry.INSTANCE.settings()) {
             String mp = s.modulePath();
             if (mp == null || mp.isBlank()) continue;
             out.add(mp);

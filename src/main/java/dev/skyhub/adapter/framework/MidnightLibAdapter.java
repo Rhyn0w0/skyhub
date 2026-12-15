@@ -1,12 +1,12 @@
 package dev.skyhub.adapter.framework;
 
-import dev.skyhub.adapter.AdapterContext;
-import dev.skyhub.adapter.ModAdapter;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingAccess;
-import dev.skyhub.model.SettingEntry;
-import dev.skyhub.model.SettingType;
 import dev.skyhub.util.Reflect;
+import dev.uniconfig.api.SettingAccess;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.api.SettingType;
+import dev.uniconfig.runtime.AdapterContext;
+import dev.uniconfig.runtime.ModAdapter;
+import dev.uniconfig.runtime.ModEntry;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.locale.Language;
@@ -172,7 +172,6 @@ public final class MidnightLibAdapter implements ModAdapter {
                         .id(modId + ":ml:" + category + ":" + fieldName)
                         .modId(modId)
                         .modName(mod.displayName())
-                        .modAccentColor(mod.accentColor())
                         .category(category)
                         .name(displayName)
                         .description(description)

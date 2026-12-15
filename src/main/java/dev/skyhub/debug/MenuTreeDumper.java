@@ -8,10 +8,11 @@ import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
 import dev.skyhub.model.FeatureCategory;
 import dev.skyhub.model.ModCatalog;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingEntry;
-import dev.skyhub.registry.UnifiedRegistry;
+import dev.skyhub.registry.SkyHubRegistry;
 import dev.skyhub.ui.SettingTreeBuilder;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.runtime.ModEntry;
+import dev.uniconfig.runtime.UnifiedRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -62,7 +63,7 @@ public final class MenuTreeDumper {
      * Dumps the current live UnifiedRegistry state using the active SkyHubConfig layout.
      */
     public static DumpResult dumpLive(Path outputDir) throws IOException {
-        UnifiedRegistry reg = UnifiedRegistry.getInstance();
+        UnifiedRegistry reg = SkyHubRegistry.INSTANCE;
         reg.ensureInitialized();
         SkyHubConfig cfg = SkyHubConfig.get();
 

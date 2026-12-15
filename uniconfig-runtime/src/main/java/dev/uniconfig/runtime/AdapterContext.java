@@ -1,9 +1,8 @@
-package dev.skyhub.adapter;
+package dev.uniconfig.runtime;
 
-import dev.skyhub.model.AdapterHealth;
-import dev.skyhub.model.HudWidget;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingEntry;
+import dev.uniconfig.api.AdapterHealth;
+import dev.uniconfig.api.HudWidget;
+import dev.uniconfig.api.SettingEntry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.gui.screens.Screen;
@@ -16,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -29,6 +29,16 @@ public final class AdapterContext {
     private final Set<String> indexedSettingMods = new LinkedHashSet<>();
     private final Map<String, List<String>> adapterNotes = new HashMap<>();
 
+    private final Consumer<ModEntry> initializeMod;
+
+    public AdapterContext() {
+        this(mod -> {});
+    }
+
+    AdapterContext(Consumer<ModEntry> initializeMod) {
+        this.initializeMod = initializeMod;
+    }
+
     public boolean isModLoaded(String modId) {
         return FabricLoader.getInstance().isModLoaded(modId);
     }
@@ -36,11 +46,15 @@ public final class AdapterContext {
     public ModEntry getOrCreateMod(String modId) {
         return mods.computeIfAbsent(modId, id -> {
             Optional<ModContainer> container = FabricLoader.getInstance().getModContainer(id);
+            ModEntry mod;
             if (container.isPresent()) {
                 var meta = container.get().getMetadata();
-                return new ModEntry(id, meta.getName(), meta.getVersion().getFriendlyString());
+                mod = new ModEntry(id, meta.getName(), meta.getVersion().getFriendlyString());
+            } else {
+                mod = new ModEntry(id, SettingEntry.formatIdentifier(id), "");
             }
-            return new ModEntry(id, SettingEntry.formatIdentifier(id), "");
+            initializeMod.accept(mod);
+            return mod;
         });
     }
 

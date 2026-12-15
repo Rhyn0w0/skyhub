@@ -1,13 +1,13 @@
 package dev.skyhub.adapter.mod;
 
-import dev.skyhub.adapter.AdapterContext;
-import dev.skyhub.adapter.ModAdapter;
-import dev.skyhub.model.HudWidget;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingAccess;
-import dev.skyhub.model.SettingEntry;
-import dev.skyhub.model.SettingType;
 import dev.skyhub.util.Reflect;
+import dev.uniconfig.api.HudWidget;
+import dev.uniconfig.api.SettingAccess;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.api.SettingType;
+import dev.uniconfig.runtime.AdapterContext;
+import dev.uniconfig.runtime.ModAdapter;
+import dev.uniconfig.runtime.ModEntry;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,7 +65,6 @@ public final class OdinAdapter implements ModAdapter {
                             .id(MOD_ID + ":mod:" + modName)
                             .modId(MOD_ID)
                             .modName(mod.displayName())
-                            .modAccentColor(mod.accentColor())
                             .category(catName)
                             .subcategory(modName)
                             .name(modName + " (Module)")
@@ -150,7 +149,6 @@ public final class OdinAdapter implements ModAdapter {
                     .id(MOD_ID + ":set:" + moduleName + ":" + settingName)
                     .modId(MOD_ID)
                     .modName(mod.displayName())
-                    .modAccentColor(mod.accentColor())
                     .category(category)
                     .subcategory(moduleName)
                     .name(settingName)
@@ -181,7 +179,6 @@ public final class OdinAdapter implements ModAdapter {
                     .id(MOD_ID + ":set:" + moduleName + ":" + settingName)
                     .modId(MOD_ID)
                     .modName(mod.displayName())
-                    .modAccentColor(mod.accentColor())
                     .category(category)
                     .subcategory(moduleName)
                     .name(settingName)
@@ -220,7 +217,6 @@ public final class OdinAdapter implements ModAdapter {
                     .id(MOD_ID + ":set:" + moduleName + ":" + settingName)
                     .modId(MOD_ID)
                     .modName(mod.displayName())
-                    .modAccentColor(mod.accentColor())
                     .category(category)
                     .subcategory(moduleName)
                     .name(settingName)
@@ -245,7 +241,6 @@ public final class OdinAdapter implements ModAdapter {
                     .id(MOD_ID + ":set:" + moduleName + ":" + settingName)
                     .modId(MOD_ID)
                     .modName(mod.displayName())
-                    .modAccentColor(mod.accentColor())
                     .category(category)
                     .subcategory(moduleName)
                     .name(settingName)
@@ -287,7 +282,6 @@ public final class OdinAdapter implements ModAdapter {
             .id(MOD_ID + ":hud:" + index + ":" + label)
             .modId(MOD_ID)
             .modName(mod.displayName())
-            .modAccentColor(mod.accentColor())
             .name(label)
             .category(moduleName)
             .enabled(

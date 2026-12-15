@@ -1,5 +1,9 @@
 package dev.skyhub.model;
 
+import dev.uniconfig.api.HudWidget;
+import dev.uniconfig.api.SettingAccess;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.api.SettingType;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

@@ -1,13 +1,13 @@
 package dev.skyhub.adapter.mod;
 
 import com.google.gson.JsonObject;
-import dev.skyhub.adapter.AdapterContext;
-import dev.skyhub.adapter.ModAdapter;
 import dev.skyhub.adapter.framework.DandelionConfigCollector;
-import dev.skyhub.model.HudWidget;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingEntry;
 import dev.skyhub.util.Reflect;
+import dev.uniconfig.api.HudWidget;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.runtime.AdapterContext;
+import dev.uniconfig.runtime.ModAdapter;
+import dev.uniconfig.runtime.ModEntry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 
@@ -150,7 +150,6 @@ public final class SkyblockerAdapter implements ModAdapter {
                     .id(MOD_ID + ":hud:" + key)
                     .modId(MOD_ID)
                     .modName(mod.displayName())
-                    .modAccentColor(mod.accentColor())
                     .name(title)
                     .category("HUD Widget")
                     .enabled(() -> Boolean.TRUE.equals(Reflect.invoke(widget, "shouldRender")), null)
