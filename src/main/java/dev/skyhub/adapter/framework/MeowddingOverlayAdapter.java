@@ -1,11 +1,11 @@
 package dev.skyhub.adapter.framework;
 
-import dev.skyhub.adapter.AdapterContext;
-import dev.skyhub.adapter.ModAdapter;
-import dev.skyhub.model.HudWidget;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingEntry;
 import dev.skyhub.util.Reflect;
+import dev.uniconfig.api.HudWidget;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.runtime.AdapterContext;
+import dev.uniconfig.runtime.ModAdapter;
+import dev.uniconfig.runtime.ModEntry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 
@@ -75,7 +75,6 @@ public final class MeowddingOverlayAdapter implements ModAdapter {
                     .id(modId + ":meow:" + i + ":" + overlayName)
                     .modId(modId)
                     .modName(mod.displayName())
-                    .modAccentColor(mod.accentColor())
                     .name(overlayName)
                     .category("Overlay")
                     .enabled(() -> Boolean.TRUE.equals(Reflect.invoke(overlay, "getEnabled")), null)

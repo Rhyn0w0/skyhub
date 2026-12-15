@@ -1,8 +1,8 @@
 package dev.skyhub.registry;
 
-import dev.skyhub.model.SettingAccess;
-import dev.skyhub.model.SettingEntry;
-import dev.skyhub.model.SettingType;
+import dev.uniconfig.api.SettingAccess;
+import dev.uniconfig.api.SettingEntry;
+import dev.uniconfig.api.SettingType;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

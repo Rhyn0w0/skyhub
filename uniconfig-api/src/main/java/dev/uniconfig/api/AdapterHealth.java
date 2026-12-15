@@ -1,4 +1,4 @@
-package dev.skyhub.model;
+package dev.uniconfig.api;
 
 /**
  * Health state of the adapter providing settings/HUD data for a mod.

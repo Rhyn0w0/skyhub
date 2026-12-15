@@ -1,7 +1,7 @@
 package dev.skyhub.ui;
 
 import dev.skyhub.SkyHubClient;
-import dev.skyhub.model.ModEntry;
+import dev.uniconfig.runtime.ModEntry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 

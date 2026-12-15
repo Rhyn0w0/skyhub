@@ -1,7 +1,7 @@
 package dev.skyhub.registry;
 
-import dev.skyhub.model.HudWidget;
 import dev.skyhub.model.ModCatalog;
+import dev.uniconfig.api.HudWidget;
 
 import java.util.ArrayList;
 import java.util.Comparator;

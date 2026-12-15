@@ -1,8 +1,8 @@
 package dev.skyhub.registry;
 
-import dev.skyhub.model.HudWidget;
 import dev.skyhub.registry.FuzzySearchIndex.FilterOptions;
 import dev.skyhub.registry.HudSearchIndex.Surface;
+import dev.uniconfig.api.HudWidget;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

@@ -1,8 +1,8 @@
-package dev.skyhub.model;
+package dev.uniconfig.api;
 
 /**
  * Direct live access to a native mod's config field/property.
- * SkyHub never stores duplicate config files — every write goes directly
+ * UniConfig never stores duplicate config files — every write goes directly
  * to the owning mod's live config object and triggers its native save hook.
  */
 public interface SettingAccess {

@@ -1,8 +1,8 @@
 package dev.skyhub.ui;
 
-import dev.skyhub.model.HudWidget;
 import dev.skyhub.model.ModCatalog;
-import dev.skyhub.model.SettingEntry;
+import dev.uniconfig.api.HudWidget;
+import dev.uniconfig.api.SettingEntry;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -179,7 +179,7 @@ public final class SettingTreeBuilder {
                 String key = keyBuilder.toString();
 
                 boolean isModNode = includeModRoot && depth == 0;
-                int accent = isModNode ? entry.modAccentColor() : SkyHubTheme.ACCENT_CYAN;
+                int accent = isModNode ? ModCatalog.accentColor(entry.modId()) : SkyHubTheme.ACCENT_CYAN;
                 String badge = isModNode ? ModCatalog.shortLabel(entry.modId(), entry.modName()) : null;
 
                 final int d = depth;

@@ -2,15 +2,15 @@ package dev.skyhub.ui;
 
 import dev.skyhub.config.SkyHubConfig;
 import dev.skyhub.model.FeatureCategory;
-import dev.skyhub.model.HudWidget;
 import dev.skyhub.model.ModCatalog;
-import dev.skyhub.registry.UnifiedRegistry;
 import dev.skyhub.registry.FuzzySearchIndex;
 import dev.skyhub.registry.HudSearchIndex;
+import dev.skyhub.registry.SkyHubRegistry;
+import dev.uniconfig.api.HudWidget;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
@@ -144,7 +144,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
 
     @Override
     protected void init() {
-        UnifiedRegistry.getInstance().ensureInitialized();
+        SkyHubRegistry.INSTANCE.ensureInitialized();
         rebuildVisibleWidgets();
         clampDropdownScroll();
     }
@@ -163,7 +163,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             filterModId = null;
         }
 
-        List<HudWidget> all = UnifiedRegistry.getInstance().hudWidgets();
+        List<HudWidget> all = SkyHubRegistry.INSTANCE.hudWidgets();
 
         Map<String, String> modNames = new LinkedHashMap<>();
         Map<String, Integer> modCounts = new LinkedHashMap<>();
@@ -303,7 +303,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             if (hover && font.width(w.name()) > sidebar - 22 && draggingWidget == null) {
                 g.setComponentTooltipForNextFrame(font, List.of(Component.literal(w.name())), mx, my);
             }
-            g.fill(7, y + 5, 9, y + ROW - 5, w.modAccentColor());
+            g.fill(7, y + 5, 9, y + ROW - 5, ModCatalog.accentColor(w.modId()));
             g.text(font, SkyHubTheme.truncate(font, w.name(), sidebar - 22), 14, y + 3, SkyHubTheme.TEXT_PRIMARY, false);
             String detail = w.modName() + (w.isEnabled() ? "" : "  ·  Off");
             g.text(font, SkyHubTheme.truncate(font, detail, sidebar - 22), 14, y + 14, SkyHubTheme.TEXT_MUTED, false);
@@ -463,7 +463,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         int bh = w.getScaledHeight();
 
         boolean enabled = w.isEnabled();
-        int accent = w.modAccentColor();
+        int accent = ModCatalog.accentColor(w.modId());
         boolean focused = selected || hovered;
         boolean oversized = bw > width / 2 && bh > height / 2;
         int fill = oversized ? 0x150D1B2D : focused ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.SIDEBAR_BG;
@@ -644,7 +644,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         int bx = (width - barW) / 2;
         int by = inspectorY();
 
-        SkyHubTheme.drawBox(g, bx, by, barW, barH, SkyHubTheme.PANEL_BG, w.modAccentColor());
+        SkyHubTheme.drawBox(g, bx, by, barW, barH, SkyHubTheme.PANEL_BG, ModCatalog.accentColor(w.modId()));
 
         String info = w.modName() + "  /  " + w.name() + (w.isEnabled() ? "" : "  ·  Off");
         String position = String.format(Locale.ROOT, "X %d   Y %d    %.2fx", w.getX(), w.getY(), w.getScale());
@@ -1036,7 +1036,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
 
     private void saveAllDirty() {
         Set<String> savedMods = new LinkedHashSet<>();
-        for (HudWidget w : UnifiedRegistry.getInstance().hudWidgets()) {
+        for (HudWidget w : SkyHubRegistry.INSTANCE.hudWidgets()) {
             if (w.isDirty()) {
                 w.save();
                 savedMods.add(w.modName());

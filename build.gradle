@@ -24,6 +24,7 @@ repositories {
 }
 
 dependencies {
+    implementation project(':uniconfig-runtime')
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
@@ -139,5 +140,18 @@ modrinth {
     dependencies {
         required.project "fabric-api"
         optional.project "modmenu"
+    }
+}
+
+// Both internal libraries ship as classes in the single SkyHub mod.
+subprojects { library ->
+    library.pluginManager.withPlugin('java-library') {
+        library.tasks.withType(JavaCompile).configureEach {
+            options.release = 25
+            options.encoding = 'UTF-8'
+        }
+        def main = library.sourceSets.main
+        rootProject.tasks.named('jar') { from main.output }
+        rootProject.tasks.named('sourcesJar') { from main.allSource }
     }
 }

@@ -1,17 +1,16 @@
-package dev.skyhub.registry;
+package dev.uniconfig.runtime;
 
-import dev.skyhub.SkyHubClient;
-import dev.skyhub.adapter.AdapterContext;
-import dev.skyhub.adapter.ModAdapter;
-import dev.skyhub.model.HudWidget;
-import dev.skyhub.model.ModEntry;
-import dev.skyhub.model.SettingEntry;
+import dev.uniconfig.api.HudWidget;
+import dev.uniconfig.api.SettingEntry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Central registry that runs all framework, mod-specific, and fallback adapters
@@ -19,21 +18,20 @@ import java.util.Map;
  * to the Unified Search Hub and Unified HUD Canvas.
  */
 public final class UnifiedRegistry {
-    private static final UnifiedRegistry INSTANCE = new UnifiedRegistry();
+    private static final Logger LOGGER = LoggerFactory.getLogger(UnifiedRegistry.class);
+    private final Comparator<ModEntry> order;
+    private final Consumer<ModEntry> initializeMod;
 
     private final List<ModAdapter> adapters = new ArrayList<>();
     private List<ModEntry> mods = List.of();
     private Map<String, ModEntry> modsById = Map.of();
     private List<SettingEntry> settings = List.of();
     private List<HudWidget> hudWidgets = List.of();
-    private FuzzySearchIndex searchIndex;
-    private HudSearchIndex hudSearchIndex;
     private boolean initialized = false;
 
-    private UnifiedRegistry() {}
-
-    public static UnifiedRegistry getInstance() {
-        return INSTANCE;
+    public UnifiedRegistry(Comparator<ModEntry> order, Consumer<ModEntry> initializeMod) {
+        this.order = order;
+        this.initializeMod = initializeMod;
     }
 
     public void registerAdapter(ModAdapter adapter) {
@@ -53,13 +51,13 @@ public final class UnifiedRegistry {
 
     public void refresh() {
         long start = System.currentTimeMillis();
-        AdapterContext ctx = new AdapterContext();
+        AdapterContext ctx = new AdapterContext(initializeMod);
 
         for (ModAdapter adapter : adapters) {
             try {
                 adapter.collect(ctx);
             } catch (Throwable t) {
-                SkyHubClient.LOGGER.warn("[SkyHub] Adapter '{}' threw unexpectedly and was isolated: {}",
+                LOGGER.warn("Adapter '{}' threw unexpectedly and was isolated: {}",
                     adapter.name(), t.toString());
             }
         }
@@ -80,11 +78,7 @@ public final class UnifiedRegistry {
             m.setHudWidgetCount(hudCounts.getOrDefault(m.modId(), 0));
         }
 
-        // Sort: mods with indexed settings/HUDs first, then curated priority, then alphabetical
-        modList.sort(Comparator
-            .comparing((ModEntry m) -> m.settingCount() == 0 && m.hudWidgetCount() == 0)
-            .thenComparingInt(ModEntry::sortPriority)
-            .thenComparing(ModEntry::displayName, String.CASE_INSENSITIVE_ORDER));
+        modList.sort(order);
 
         Map<String, ModEntry> byId = new HashMap<>();
         for (ModEntry m : modList) {
@@ -95,13 +89,11 @@ public final class UnifiedRegistry {
         this.modsById = Map.copyOf(byId);
         this.settings = List.copyOf(ctx.settings());
         this.hudWidgets = List.copyOf(ctx.hudWidgets());
-        this.hudSearchIndex = new HudSearchIndex(hudWidgets);
-        this.searchIndex = new FuzzySearchIndex(settings);
         this.initialized = true;
 
         long elapsed = System.currentTimeMillis() - start;
-        SkyHubClient.LOGGER.info(
-            "[SkyHub] Indexed {} settings and {} HUD widgets across {} mods in {} ms",
+        LOGGER.info(
+            "Indexed {} settings and {} HUD widgets across {} mods in {} ms",
             this.settings.size(), this.hudWidgets.size(), this.mods.size(), elapsed
         );
     }
@@ -124,15 +116,5 @@ public final class UnifiedRegistry {
     public List<HudWidget> hudWidgets() {
         ensureInitialized();
         return hudWidgets;
-    }
-
-    public List<HudWidget> searchHuds(FuzzySearchIndex.FilterOptions options) {
-        ensureInitialized();
-        return hudSearchIndex.search(options, HudSearchIndex.Surface.HUB);
-    }
-
-    public List<SettingEntry> search(FuzzySearchIndex.FilterOptions options) {
-        ensureInitialized();
-        return searchIndex.search(options);
     }
 }
