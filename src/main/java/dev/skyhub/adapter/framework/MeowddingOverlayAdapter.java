@@ -4,6 +4,7 @@ import dev.skyhub.adapter.AdapterContext;
 import dev.skyhub.adapter.ModAdapter;
 import dev.skyhub.model.HudWidget;
 import dev.skyhub.model.ModEntry;
+import dev.skyhub.model.SettingEntry;
 import dev.skyhub.util.Reflect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -29,7 +30,7 @@ public final class MeowddingOverlayAdapter implements ModAdapter {
 
     @Override
     public int priority() {
-        return 50;
+        return 56; // After ResourcefulConfig indexes CustomScoreboard alignment settings.
     }
 
     @Override
@@ -64,6 +65,12 @@ public final class MeowddingOverlayAdapter implements ModAdapter {
                 if (position == null) continue;
 
                 final String finalModId = modId;
+                List<SettingEntry> alignments = modId.equals("customscoreboard")
+                    ? ctx.settings().stream().filter(e -> e.modId().equals(modId))
+                        .filter(e -> e.id().endsWith(":horizontal_alignment") || e.id().endsWith(":vertical_alignment"))
+                        .filter(e -> e.enumValues().stream().anyMatch(MeowddingOverlayAdapter::isFreeMove))
+                        .toList()
+                    : List.of();
                 ctx.addHudWidget(HudWidget.builder()
                     .id(modId + ":meow:" + i + ":" + overlayName)
                     .modId(modId)
@@ -73,10 +80,18 @@ public final class MeowddingOverlayAdapter implements ModAdapter {
                     .category("Overlay")
                     .enabled(() -> Boolean.TRUE.equals(Reflect.invoke(overlay, "getEnabled")), null)
                     .position(
-                        () -> toInt(Reflect.invoke(position, "getX"), 10),
-                        () -> toInt(Reflect.invoke(position, "getY"), 10),
-                        x -> Reflect.invoke(overlay, "setX", x),
-                        y -> Reflect.invoke(overlay, "setY", y)
+                        () -> toInt(Reflect.invoke(position, "component1"), 0) - anchorOffset(overlay, position),
+                        () -> toInt(Reflect.invoke(position, "component2"), 0),
+                        x -> {
+                            for (SettingEntry alignment : alignments) {
+                                if (!isFreeMove(alignment.getValue())) {
+                                    alignment.enumValues().stream().filter(MeowddingOverlayAdapter::isFreeMove)
+                                        .findFirst().ifPresent(alignment::setAndSave);
+                                }
+                            }
+                            move(overlay, position, true, x);
+                        },
+                        y -> move(overlay, position, false, y)
                     )
                     .size(
                         () -> extractBound(overlay, true),
@@ -110,12 +125,39 @@ public final class MeowddingOverlayAdapter implements ModAdapter {
         });
     }
 
+    private static boolean isFreeMove(Object value) {
+        return value instanceof Enum<?> e && e.name().equals("FREE_MOVE");
+    }
+
+    private int anchorOffset(Object overlay, Object position) {
+        Object alignment = Reflect.invoke(position, "getAlignment");
+        if (!(alignment instanceof Enum<?> mode)) return 0;
+        double width = extractBound(overlay, true) * toDouble(Reflect.invoke(position, "getScale"), 1);
+        return switch (mode.name()) {
+            case "CENTER" -> (int) Math.round(width / 2);
+            case "END" -> (int) Math.round(width);
+            default -> 0;
+        };
+    }
+
+    private void move(Object overlay, Object position, boolean horizontal, int value) {
+        // Overlay setters reject zero or full-screen bounds before the first in-world render.
+        // Position stores a signed distance from the nearest edge, relative to its alignment.
+        var window = Minecraft.getInstance().getWindow();
+        int extent = horizontal ? window.getGuiScaledWidth() : window.getGuiScaledHeight();
+        if (horizontal) value += anchorOffset(overlay, position);
+        int offset = value < extent / 2 ? value : Math.min(-1, value - extent);
+        Reflect.invoke(position, horizontal ? "setX" : "setY", offset);
+    }
+
     private int extractBound(Object overlay, boolean width) {
         Object bounds = Reflect.invoke(overlay, "getBounds");
         if (bounds != null) {
             Object val = Reflect.invoke(bounds, width ? "getFirst" : "getSecond");
             int n = toInt(val, width ? 110 : 24);
-            return Math.max(width ? 44 : 18, n);
+            var window = Minecraft.getInstance().getWindow();
+            int extent = width ? window.getGuiScaledWidth() : window.getGuiScaledHeight();
+            if (n > 0 && n < extent) return Math.max(width ? 44 : 18, n);
         }
         return width ? 110 : 24;
     }

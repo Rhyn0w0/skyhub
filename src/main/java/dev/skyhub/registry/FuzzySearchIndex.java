@@ -172,7 +172,7 @@ public final class FuzzySearchIndex {
             }
             return contains;
         }
-        if (fuzzy > 0 && token.length() >= 2 && isSubsequence(field, token)) {
+        if (fuzzy > 0 && token.length() >= 2 && isCompactMatch(field, token)) {
             // Favor denser subsequences
             int compactness = Math.max(1, field.length() - token.length());
             return Math.max(15, fuzzy - Math.min(fuzzy / 2, compactness * 2));
@@ -180,15 +180,16 @@ public final class FuzzySearchIndex {
         return 0;
     }
 
-    public static boolean isSubsequence(String haystack, String needle) {
-        int hi = 0;
-        int ni = 0;
-        while (hi < haystack.length() && ni < needle.length()) {
-            if (haystack.charAt(hi) == needle.charAt(ni)) {
-                ni++;
+    // Keep abbreviations such as "pwdr" without matching letters scattered across a long config path.
+    private static boolean isCompactMatch(String field, String token) {
+        int maxSpan = token.length() * 2 - 1;
+        for (int start = field.indexOf(token.charAt(0)); start >= 0; start = field.indexOf(token.charAt(0), start + 1)) {
+            int matched = 1;
+            int end = Math.min(field.length(), start + maxSpan);
+            for (int i = start + 1; i < end; i++) {
+                if (field.charAt(i) == token.charAt(matched) && ++matched == token.length()) return true;
             }
-            hi++;
         }
-        return ni == needle.length();
+        return false;
     }
 }

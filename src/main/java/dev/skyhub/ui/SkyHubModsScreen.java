@@ -159,6 +159,13 @@ public final class SkyHubModsScreen extends Screen {
     }
 
     @Override
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(g, mouseX, mouseY, partialTick);
+        g.fill(0, 0, width, height, SkyHubTheme.BACKDROP);
+        SkyHubTheme.drawFrame(g, listX - 7, 3, listW + 14, height - 6);
+    }
+
+    @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         computeLayout();
         super.extractRenderState(g, mouseX, mouseY, partialTick);
@@ -172,14 +179,17 @@ public final class SkyHubModsScreen extends Screen {
             if (cfg.isModFavorite(m.modId())) favCount++;
         }
 
-        // Centered header + summary
-        g.centeredText(font, title, width / 2, 10, 0xFFFFFFFF);
+        SkyHubTheme.drawIcon(g, listX, 9, 22);
+        g.text(font, title, listX + 28, 10, SkyHubTheme.TEXT_PRIMARY, true);
+        g.text(font, "Choose which mods appear in SkyHub", listX + 28, 22, SkyHubTheme.TEXT_SECONDARY, false);
         String summary = enabledCount + " / " + total + " enabled"
             + (favCount > 0 ? "  \u00B7  " + favCount + " favorited" : "");
-        g.centeredText(font, summary, width / 2, 23, SkyHubTheme.TEXT_SECONDARY);
+        g.text(font, summary, listX + listW - font.width(summary), 10, SkyHubTheme.ACCENT_CYAN, false);
+        enableAllButton.active = filteredMods.stream().anyMatch(m -> !cfg.isModEnabled(m.modId()));
+        disableAllButton.active = filteredMods.stream().anyMatch(m -> cfg.isModEnabled(m.modId()));
 
         // List container frame
-        SkyHubTheme.drawBox(g, listX, listY, listW, listH, 0xD80C1018, SkyHubTheme.BORDER_SUBTLE);
+        SkyHubTheme.drawBox(g, listX, listY, listW, listH, SkyHubTheme.SIDEBAR_BG, SkyHubTheme.BORDER_SUBTLE);
 
         g.enableScissor(listX + 1, listY + 1, listX + listW - 1, listY + listH - 1);
 
@@ -229,24 +239,14 @@ public final class SkyHubModsScreen extends Screen {
 
                     int rowBg = rowHovered
                         ? SkyHubTheme.CARD_HOVER
-                        : (enabled ? SkyHubTheme.CARD_BG : 0xCC10141D);
-                    int rowBorder = rowHovered
-                        ? (starHov ? SkyHubTheme.ACCENT_AMBER : SkyHubTheme.BORDER_SUBTLE)
-                        : (favorite ? SkyHubTheme.withAlpha(SkyHubTheme.ACCENT_AMBER, 0x66) : SkyHubTheme.BORDER_MUTED);
-                    SkyHubTheme.drawBox(g, rowX, y, rowW, ROW_CARD_H, rowBg, rowBorder);
-
-                    // 1. Star button in front of each mod
-                    int starBg = favorite
-                        ? SkyHubTheme.ACCENT_AMBER_BG
-                        : (starHov ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.PANEL_BG);
-                    int starBorder = favorite
-                        ? SkyHubTheme.ACCENT_AMBER
-                        : (starHov ? SkyHubTheme.ACCENT_AMBER : SkyHubTheme.BORDER_SUBTLE);
+                        : (enabled ? SkyHubTheme.CARD_BG : SkyHubTheme.SIDEBAR_BG);
+                    g.fill(rowX, y, rowX + rowW, y + ROW_CARD_H, rowBg);
+                    if (starHov) g.fill(starX, starY, starX + STAR_W, starY + STAR_H, SkyHubTheme.CARD_SELECTED);
                     int starColor = favorite
                         ? STAR_GOLD
                         : (starHov ? SkyHubTheme.ACCENT_AMBER : SkyHubTheme.TEXT_MUTED);
                     String starGlyph = favorite ? "\u2605" : "\u2606";
-                    SkyHubTheme.drawPill(g, font, starX, starY, STAR_W, STAR_H, starGlyph, starBg, starBorder, starColor);
+                    g.centeredText(font, starGlyph, starX + STAR_W / 2, starY + 5, starColor);
 
                     // 2. Mod accent bar
                     int accentX = starX + STAR_W + 5;
@@ -295,17 +295,7 @@ public final class SkyHubModsScreen extends Screen {
             }
         }
 
-        // Scrollbar
-        if (hasScrollbar) {
-            int maxScroll = contentH - listH;
-            int trackX = listX + listW - 5;
-            int trackH = listH - 4;
-            int thumbH = Math.max(20, (int) ((double) listH / contentH * trackH));
-            int thumbY = listY + 2 + (maxScroll > 0 ? (int) (listScroll / maxScroll * (trackH - thumbH)) : 0);
-            g.fill(trackX, listY + 2, trackX + 3, listY + listH - 2, SkyHubTheme.BORDER_MUTED);
-            g.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, SkyHubTheme.BORDER_SUBTLE);
-        }
-
+        SkyHubTheme.drawScrollThumb(g, listX + listW - 5, listY + 1, listH - 2, contentH - 2, listScroll);
         g.disableScissor();
 
         // Tooltips
@@ -336,7 +326,7 @@ public final class SkyHubModsScreen extends Screen {
         int s = mod.settingCount();
         int h = mod.hudWidgetCount();
         if (s > 0 && h > 0) {
-            return s + " settings \u00B7 " + h + " HUDs";
+            return s + " settings \u00B7 " + h + (h == 1 ? " HUD" : " HUDs");
         }
         if (s > 0) {
             return s + (s == 1 ? " setting" : " settings");
