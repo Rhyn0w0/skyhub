@@ -5,6 +5,8 @@ import dev.skyhub.model.FeatureCategory;
 import dev.skyhub.model.HudWidget;
 import dev.skyhub.model.ModCatalog;
 import dev.skyhub.registry.UnifiedRegistry;
+import dev.skyhub.registry.FuzzySearchIndex;
+import dev.skyhub.registry.HudSearchIndex;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -108,6 +110,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
     private int sidebar;
     private HudViewport view;
     private String widgetQuery = "";
+    private HudSearchIndex widgetIndex;
     private List<HudWidget> widgetMatches = List.of();
     private int listScroll;
     private boolean searching;
@@ -128,6 +131,13 @@ public final class UnifiedHudCanvasScreen extends Screen {
         this.filterModId = initialModId;
         this.returnScreen = returnScreen;
         this.snapEnabled = SkyHubConfig.get().hudSnappingDefault();
+    }
+
+    static UnifiedHudCanvasScreen forWidget(Screen parent, HudWidget widget) {
+        var screen = new UnifiedHudCanvasScreen(parent, widget.modId());
+        screen.widgetQuery = widget.name();
+        screen.selectedWidget = widget;
+        return screen;
     }
 
     @Override
@@ -234,6 +244,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             .thenComparing(HudWidget::modName)
             .thenComparing(HudWidget::name, String.CASE_INSENSITIVE_ORDER));
         visibleWidgets = filtered;
+        widgetIndex = new HudSearchIndex(visibleWidgets);
         filterWidgetList();
 
         computeToolbarLayout();
@@ -251,11 +262,8 @@ public final class UnifiedHudCanvasScreen extends Screen {
     }
 
     private void filterWidgetList() {
-        String query = widgetQuery.strip().toLowerCase(Locale.ROOT);
-        widgetMatches = query.isEmpty() ? visibleWidgets : visibleWidgets.stream()
-            .filter(w -> (w.modId() + " " + w.modName() + " " + w.name() + " " + w.category()).toLowerCase(Locale.ROOT).contains(query))
-            .sorted(Comparator.comparing(w -> !w.name().toLowerCase(Locale.ROOT).startsWith(query)))
-            .toList();
+        widgetMatches = widgetQuery.isBlank() ? visibleWidgets : widgetIndex.search(
+            new FuzzySearchIndex.FilterOptions(widgetQuery, null, null, SkyHubConfig.get().favoriteMods()), HudSearchIndex.Surface.EDITOR);
         listScroll = 0;
         if (selectedWidget != null) {
             if (widgetMatches.contains(selectedWidget)) selectWidget(selectedWidget);

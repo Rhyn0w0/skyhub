@@ -189,7 +189,7 @@ public final class FuzzySearchIndex {
     }
 
     // One insertion, deletion, substitution or adjacent transposition, without an edit-distance matrix.
-    private static boolean oneEditAway(String a, String b) {
+    static boolean oneEditAway(String a, String b) {
         if (a.length() > b.length()) return oneEditAway(b, a);
         if (b.length() - a.length() > 1) return false;
         int i = 0;

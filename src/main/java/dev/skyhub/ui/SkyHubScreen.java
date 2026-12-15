@@ -3,10 +3,12 @@ package dev.skyhub.ui;
 import dev.skyhub.SkyHubClient;
 import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
+import dev.skyhub.model.HudWidget;
 import dev.skyhub.model.ModCatalog;
 import dev.skyhub.model.ModEntry;
 import dev.skyhub.model.SettingEntry;
 import dev.skyhub.registry.FuzzySearchIndex;
+import dev.skyhub.registry.HudSearchIndex;
 import dev.skyhub.registry.UnifiedRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -43,6 +45,7 @@ public final class SkyHubScreen extends Screen {
     private EditBox searchBox;
     private Pattern searchHighlight;
     private int selectedResult;
+    private List<HudWidget> matchedHuds = List.of();
     private SettingEntry locatedEntry;
     private Object tooltipTarget;
     private long tooltipSince;
@@ -189,8 +192,9 @@ public final class SkyHubScreen extends Screen {
         SkyHubConfig cfg = SkyHubConfig.get();
         selectedResult = 0;
         locatedEntry = null;
-        filteredSettings = UnifiedRegistry.getInstance().search(new FuzzySearchIndex.FilterOptions(
-            query.trim(), scopedModId, cfg::isModEnabled, cfg.favoriteMods()));
+        var options = new FuzzySearchIndex.FilterOptions(query.trim(), scopedModId, cfg::isModEnabled, cfg.favoriteMods());
+        matchedHuds = UnifiedRegistry.getInstance().searchHuds(options);
+        filteredSettings = UnifiedRegistry.getInstance().search(options);
         if (!hiddenSettingIds.isEmpty()) {
             filteredSettings = filteredSettings.stream().filter(s -> !hiddenSettingIds.contains(s.id())).toList();
         }
@@ -321,10 +325,18 @@ public final class SkyHubScreen extends Screen {
 
     private void rebuildVisibleRows() {
         if (isSearching()) {
-            // Keep the index's relevance order even when results span multiple mods.
-            visibleRows = filteredSettings.stream()
-                .<SettingTreeBuilder.VisibleRow>map(entry -> new SettingTreeBuilder.SettingItemRow(entry, entry.contextualNameIfAmbiguous(), 0, true, true))
-                .toList();
+            var results = new ArrayList<SettingTreeBuilder.VisibleRow>();
+            for (SettingEntry entry : filteredSettings) {
+                results.add(new SettingTreeBuilder.SettingItemRow(entry, entry.contextualNameIfAmbiguous(), 0, true, true));
+            }
+            int insertAt = !matchedHuds.isEmpty() && HudSearchIndex.prefersHud(searchBox.getValue(), matchedHuds.getFirst())
+                ? 0 : Math.min(3, results.size());
+            for (HudWidget widget : matchedHuds) {
+                var notice = new SettingTreeBuilder.NoticeEntry(widget.id(), widget.name(),
+                    widget.modName() + "  /  HUD editor", "HUD", widget.modAccentColor(), "Open HUD", null, null);
+                results.add(insertAt++, new SettingTreeBuilder.NoticeItemRow(notice, 0, true, true, widget));
+            }
+            visibleRows = results;
         } else {
             visibleRows = SettingTreeBuilder.flatten(sectionRoots, expandedSections, false);
         }
@@ -870,9 +882,12 @@ public final class SkyHubScreen extends Screen {
 
         if (isSearching()) {
             title = "Search results";
-            subtitle = selectedMod != null
-                ? filteredSettings.size() + " matches in " + selectedMod.displayName()
-                : filteredSettings.size() + " matches across all categories";
+            var counts = new ArrayList<String>();
+            if (!matchedHuds.isEmpty()) counts.add(matchedHuds.size() + (matchedHuds.size() == 1 ? " HUD" : " HUDs"));
+            if (!filteredSettings.isEmpty() || counts.isEmpty()) {
+                counts.add(filteredSettings.size() + (filteredSettings.size() == 1 ? " setting" : " settings"));
+            }
+            subtitle = String.join("  ·  ", counts) + (selectedMod == null ? "" : " in " + selectedMod.displayName());
         } else if (selectedMod != null) {
             title = selectedMod.displayName();
             subtitle = selectedMod.settingCount() + " settings"
@@ -1023,8 +1038,9 @@ public final class SkyHubScreen extends Screen {
             g.horizontalLine(x, x + w - 1, y + h - 1, SkyHubTheme.BORDER_MUTED);
         }
 
-        // Left warning accent stripe
-        g.fill(x + 1, y + 2, x + 4, y + h - 2, notice.accentColor());
+        if (row.widget() == null || visibleRows.get(selectedResult) == row) {
+            g.fill(x + 1, y + 2, x + 4, y + h - 2, row.widget() == null ? notice.accentColor() : SkyHubTheme.ACCENT_CYAN);
+        }
 
         int actionAreaW = (notice.actionLabel() != null && !notice.actionLabel().isBlank()) ? 98 : 8;
         int curX = x + 10;
@@ -1037,7 +1053,7 @@ public final class SkyHubScreen extends Screen {
         }
 
         int maxTitleW = Math.max(60, w - (titleX - x) - actionAreaW - 8);
-        g.text(font, SkyHubTheme.truncate(font, notice.title(), maxTitleW), titleX, titleY, SkyHubTheme.TEXT_PRIMARY, false);
+        drawResultText(g, SkyHubTheme.truncate(font, notice.title(), maxTitleW), titleX, titleY, SkyHubTheme.TEXT_PRIMARY);
 
         if (notice.detail() != null && !notice.detail().isBlank()) {
             int maxDetailW = Math.max(60, w - (curX - x) - actionAreaW - 8);
@@ -1124,7 +1140,7 @@ public final class SkyHubScreen extends Screen {
             g.horizontalLine(x, x + w - 1, y + h - 1, SkyHubTheme.BORDER_MUTED);
         }
 
-        boolean selected = isSearching() ? filteredSettings.get(selectedResult) == entry : locatedEntry == entry;
+        boolean selected = isSearching() ? visibleRows.get(selectedResult) == item : locatedEntry == entry;
         if (selected) g.fill(x, y + 1, x + 3, y + h - 1, SkyHubTheme.ACCENT_CYAN);
 
         int curX = x + 10;
@@ -1282,7 +1298,7 @@ public final class SkyHubScreen extends Screen {
         g.horizontalLine(panelX, panelX + panelW - 1, fy, SkyHubTheme.BORDER_SUBTLE);
         boolean toast = System.currentTimeMillis() < toastExpiresAt && !toastMessage.isBlank();
         String message = toast ? toastMessage : isSearching()
-            ? "↑ ↓ Select  ·  Enter Locate  ·  Esc Clear" : filteredSettings.size() + " settings";
+            ? "↑ ↓ Select  ·  Enter Open  ·  Esc Clear" : filteredSettings.size() + " settings";
         g.text(font, SkyHubTheme.truncate(font, message, panelW - 174), panelX + 9, fy + 9,
             toast ? SkyHubTheme.ACCENT_GREEN : SkyHubTheme.TEXT_MUTED, false);
         int x = panelX + panelW - 158;
@@ -1497,6 +1513,10 @@ public final class SkyHubScreen extends Screen {
                         return true;
                     } else if (row instanceof SettingTreeBuilder.NoticeItemRow noticeRow) {
                         closeInlineStringEditor(true);
+                        if (noticeRow.widget() != null && button == 0) {
+                            openHudResult(noticeRow.widget());
+                            return true;
+                        }
                         return handleNoticeRowClick(noticeRow.notice(), rx, y, rw, rowH, mx, my, button);
                     } else if (row instanceof SettingTreeBuilder.SettingItemRow item) {
                         if (isSearching() && button == 0 && my >= y + 18 && mx >= rx + 10
@@ -1519,6 +1539,11 @@ public final class SkyHubScreen extends Screen {
 
         closeInlineStringEditor(true);
         return false;
+    }
+
+    private void openHudResult(HudWidget widget) {
+        closeInlineStringEditor(true);
+        minecraft.gui.setScreen(UnifiedHudCanvasScreen.forWidget(this, widget));
     }
 
     private void locateResult(SettingEntry entry) {
@@ -1778,9 +1803,9 @@ public final class SkyHubScreen extends Screen {
             return super.keyPressed(event);
         }
 
-        if (!modDropdownOpen && isSearching() && !filteredSettings.isEmpty()) {
+        if (!modDropdownOpen && isSearching() && !visibleRows.isEmpty()) {
             if (key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_UP) {
-                selectedResult = Math.clamp(selectedResult + (key == GLFW.GLFW_KEY_DOWN ? 1 : -1), 0, filteredSettings.size() - 1);
+                selectedResult = Math.clamp(selectedResult + (key == GLFW.GLFW_KEY_DOWN ? 1 : -1), 0, visibleRows.size() - 1);
                 int stride = visibleRows.getFirst().height() + 4;
                 int top = 6 + selectedResult * stride;
                 listScroll = Math.max(top + stride - listH, Math.min(listScroll, top - 4));
@@ -1788,7 +1813,9 @@ public final class SkyHubScreen extends Screen {
                 return true;
             }
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
-                locateResult(filteredSettings.get(selectedResult));
+                var row = visibleRows.get(selectedResult);
+                if (row instanceof SettingTreeBuilder.SettingItemRow item) locateResult(item.entry());
+                if (row instanceof SettingTreeBuilder.NoticeItemRow hud && hud.widget() != null) openHudResult(hud.widget());
                 return true;
             }
         }

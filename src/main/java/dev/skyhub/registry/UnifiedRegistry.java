@@ -27,6 +27,7 @@ public final class UnifiedRegistry {
     private List<SettingEntry> settings = List.of();
     private List<HudWidget> hudWidgets = List.of();
     private FuzzySearchIndex searchIndex;
+    private HudSearchIndex hudSearchIndex;
     private boolean initialized = false;
 
     private UnifiedRegistry() {}
@@ -94,6 +95,7 @@ public final class UnifiedRegistry {
         this.modsById = Map.copyOf(byId);
         this.settings = List.copyOf(ctx.settings());
         this.hudWidgets = List.copyOf(ctx.hudWidgets());
+        this.hudSearchIndex = new HudSearchIndex(hudWidgets);
         this.searchIndex = new FuzzySearchIndex(settings);
         this.initialized = true;
 
@@ -122,6 +124,11 @@ public final class UnifiedRegistry {
     public List<HudWidget> hudWidgets() {
         ensureInitialized();
         return hudWidgets;
+    }
+
+    public List<HudWidget> searchHuds(FuzzySearchIndex.FilterOptions options) {
+        ensureInitialized();
+        return hudSearchIndex.search(options, HudSearchIndex.Surface.HUB);
     }
 
     public List<SettingEntry> search(FuzzySearchIndex.FilterOptions options) {

@@ -1,5 +1,6 @@
 package dev.skyhub.ui;
 
+import dev.skyhub.model.HudWidget;
 import dev.skyhub.model.ModCatalog;
 import dev.skyhub.model.SettingEntry;
 
@@ -88,8 +89,13 @@ public final class SettingTreeBuilder {
         NoticeEntry notice,
         int depth,
         boolean firstInGroup,
-        boolean lastInGroup
+        boolean lastInGroup,
+        HudWidget widget
     ) implements VisibleRow {
+        public NoticeItemRow(NoticeEntry notice, int depth, boolean firstInGroup, boolean lastInGroup) {
+            this(notice, depth, firstInGroup, lastInGroup, null);
+        }
+
         @Override
         public int height() {
             return 38;
