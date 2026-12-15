@@ -696,6 +696,11 @@ public final class UnifiedHudCanvasScreen extends Screen {
                 int y = dy + 3 - (int) dropdownScroll;
                 for (DropdownItem item : activeDropdownItems()) {
                     if (my >= y && my < y + DROPDOWN_ROW_H) {
+                        if (linkedWidget != null) {
+                            linkedWidget = null;
+                            widgetQuery = "";
+                            selectedWidget = null;
+                        }
                         if (openDropdown == OpenDropdown.MOD) {
                             filterModId = item.modId();
                         } else if (openDropdown == OpenDropdown.TYPE) {

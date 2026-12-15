@@ -337,7 +337,7 @@ public final class SkyHubScreen extends Screen {
                 results.add(new SettingTreeBuilder.SettingItemRow(entry, entry.contextualNameIfAmbiguous(), 0, true, true));
             }
             String phrase = SearchQuery.parse(searchBox.getValue()).text();
-            boolean exactSetting = !filteredSettings.isEmpty() && filteredSettings.getFirst().name().equalsIgnoreCase(phrase);
+            boolean exactSetting = !filteredSettings.isEmpty() && FuzzySearchIndex.titleMatches(filteredSettings.getFirst().name(), phrase);
             boolean hudFirst = !exactSetting && !matchedHuds.isEmpty()
                 && HudSearchIndex.prefersHud(searchBox.getValue(), matchedHuds.getFirst());
             int insertAt = hudFirst ? 0 : Math.min(3, results.size());

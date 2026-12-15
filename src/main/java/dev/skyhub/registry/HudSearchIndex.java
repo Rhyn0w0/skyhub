@@ -25,11 +25,11 @@ public final class HudSearchIndex {
     }
 
     private record Document(HudWidget widget, String name, String[] words, String category,
-                            String mod, String id, String alias, boolean pet) {
+                            String mod, String modWords, String id, String alias, boolean pet) {
         static Document of(HudWidget w) {
             String name = normalize(w.name());
             return new Document(w, name, name.split(" "), normalize(w.category()), normalize(w.modName().toLowerCase(Locale.ROOT)),
-                normalize(w.modId()), normalize(ModCatalog.shortLabel(w.modId(), w.modName())), isPetDisplay(name));
+                normalize(w.modName()), normalize(w.modId()), normalize(ModCatalog.shortLabel(w.modId(), w.modName())), isPetDisplay(name));
         }
 
         private static boolean isPetDisplay(String name) {
@@ -69,7 +69,7 @@ public final class HudSearchIndex {
                 }
                 if (best > 0) titleHit = true;
                 else if (query.pet() && pet && PET_WORDS.contains(token)) best = 50;
-                else if (matchesMod(token) || mod.contains(" " + token)) best = 20;
+                else if (matchesMod(token) || modWords.contains(" " + token)) best = 20;
                 else if (inEditor && (category.contains(token) || mod.contains(token) || id.contains(token))) best = 10;
                 else return -1;
                 score += best;
@@ -85,9 +85,8 @@ public final class HudSearchIndex {
     }
 
     private record Query(String raw, List<String> terms, List<String> mods, String phrase, boolean explicit, boolean pet) {
-        static Query of(String raw) {
+        static Query of(SearchQuery parsed) {
             List<String> terms = new ArrayList<>();
-            SearchQuery parsed = SearchQuery.parse(raw);
             List<String> mods = parsed.mods().stream().map(m -> normalize(m.toLowerCase(Locale.ROOT))).toList();
             boolean explicit = false;
             String normalized = normalize(parsed.text());
@@ -105,7 +104,7 @@ public final class HudSearchIndex {
     }
 
     public static boolean prefersHud(String raw, HudWidget first) {
-        Query query = Query.of(raw);
+        Query query = Query.of(SearchQuery.parse(raw));
         if (query.terms().isEmpty()) return false;
         return query.explicit() || (query.terms().size() > 1
             && (query.pet() || normalize(first.name()).equals(query.raw())));
@@ -120,7 +119,9 @@ public final class HudSearchIndex {
 
     public List<HudWidget> search(FuzzySearchIndex.FilterOptions options, Surface surface) {
         boolean inEditor = surface == Surface.EDITOR;
-        Query query = Query.of(options.query() == null ? "" : options.query());
+        SearchQuery parsed = SearchQuery.parse(options.query());
+        Query query = Query.of(parsed);
+        if (query.raw().isEmpty() && !parsed.text().isEmpty()) return List.of();
         if (query.mods().contains("") || query.raw().equals("@")) return List.of();
         if (!inEditor && !query.explicit() && query.phrase().length() < 3) return List.of();
         var matches = new ArrayList<Match>();

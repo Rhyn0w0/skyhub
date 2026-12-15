@@ -24,6 +24,22 @@ class HudSearchIndexTest {
     private final HudSearchIndex index = new HudSearchIndex(List.of(perk, skyhanni, skyblocker, stella, timer));
 
     @Test
+    void acceptsCamelCaseModNamesAndRejectsPunctuationOnlySearches() {
+        var pet = HudWidget.builder().id("skyhanni:pet").modId("skyhanni").modName("SkyHanni")
+            .name("Pet Display").position(() -> 0, () -> 0, x -> {}, y -> {}).build();
+        var library = new HudSearchIndex(List.of(pet, timer));
+        for (Surface surface : Surface.values()) {
+            for (String query : List.of("SkyHanni pet hud", "skyhanni pet hud", "@SkyHanni pet hud")) {
+                assertEquals(List.of(pet), library.search(new FilterOptions(query, null), surface), query);
+            }
+            for (String query : List.of(".", "-", "@odin ---")) {
+                assertTrue(library.search(new FilterOptions(query, null), surface).isEmpty(), query);
+            }
+        }
+        assertEquals(List.of(timer), library.search(new FilterOptions("@odin", null), Surface.EDITOR));
+    }
+
+    @Test
     void keepsResultsWhileTypingAHudSuffix() {
         for (String query : List.of("pet h", "pet hu", "pet hud")) {
             assertEquals(stella, index.search(new FilterOptions(query, null), Surface.HUB).getFirst());

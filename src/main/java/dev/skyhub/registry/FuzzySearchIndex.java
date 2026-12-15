@@ -41,9 +41,13 @@ public final class FuzzySearchIndex {
         return SEPARATORS.matcher(text.toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
     }
 
+    public static boolean titleMatches(String title, String phrase) {
+        return normalize(SearchQuery.splitWords(title)).equals(normalize(SearchQuery.splitWords(phrase)));
+    }
+
     private record Document(SettingEntry entry, int depth, boolean moduleToggle, String title,
                             String[] words, String initials, String feature, String category, String section,
-                            String mod, String modId, String alias, List<String> tags, String description) {
+                            String mod, String modWords, String modId, String alias, List<String> tags, String description) {
         static Document of(SettingEntry entry) {
             String title = normalize(SearchQuery.splitWords(entry.name()));
             String feature = normalize(entry.leafContext());
@@ -61,7 +65,7 @@ public final class FuzzySearchIndex {
             };
             return new Document(entry, (int) entry.modulePath().chars().filter(c -> c == '.').count(),
                 toggle, title, words, initials.toString(), feature, normalize(entry.category()), normalize(entry.subcategory()),
-                normalize(entry.modName()), normalize(entry.modId()), normalize(ModCatalog.shortLabel(entry.modId(), entry.modName())),
+                normalize(entry.modName()), normalize(SearchQuery.splitWords(entry.modName())), normalize(entry.modId()), normalize(ModCatalog.shortLabel(entry.modId(), entry.modName())),
                 entry.searchTags().stream().map(FuzzySearchIndex::normalize).filter(tag -> !FRAMEWORK_TAGS.contains(tag)).toList(), normalize(entry.description()));
         }
     }
@@ -99,7 +103,13 @@ public final class FuzzySearchIndex {
             if (!mods.isEmpty() && !matchesMods(document, mods)) continue;
             boolean modPrefix = tokens.length > 1 && (tokens[0].equals(document.modId())
                 || tokens[0].equals(document.alias()) || tokens[0].equals(document.mod()));
-            SearchMatch match = match(document, modPrefix ? withoutMod : titleQuery, tokens);
+            String phrase = modPrefix ? withoutMod : titleQuery;
+            String modWords = document.modWords();
+            if (titleQuery.length() > modWords.length() && titleQuery.startsWith(modWords)
+                && titleQuery.charAt(modWords.length()) == ' ') {
+                phrase = titleQuery.substring(modWords.length() + 1);
+            }
+            SearchMatch match = match(document, phrase, tokens);
             if (match != null) matches.add(match);
         }
 

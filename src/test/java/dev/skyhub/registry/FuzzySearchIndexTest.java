@@ -90,6 +90,17 @@ class FuzzySearchIndexTest {
     }
 
     @Test
+    void camelCaseModPrefixPreservesExactTitleRanking() {
+        var exact = boolSetting("skyhanni", "SkyHanni", "Dungeon", "Secrets > Display", "DungeonTimer", "", false);
+        var partial = boolSetting("skyhanni", "SkyHanni", "Dungeon", "Dungeon Timer Color", "", true);
+        var index = new FuzzySearchIndex(List.of(partial, exact));
+        for (String query : List.of("SkyHanni Dungeon Timer", "skyhanni DungeonTimer", "@sh dungeon timer")) {
+            assertEquals(exact, index.search(new FuzzySearchIndex.FilterOptions(query, null)).getFirst(), query);
+        }
+        assertTrue(FuzzySearchIndex.titleMatches("DungeonTimer", "dungeon timer"));
+    }
+
+    @Test
     void camelCaseTitlesBeatShallowPartialMatches() {
         var exact = boolSetting("odin", "Odin", "Dungeon", "Secrets > Display", "SecretWaypoints", "", true);
         var partial = boolSetting("odin", "Odin", "Dungeon", "Secret Waypoints Color", "", true);
