@@ -3,15 +3,6 @@ package dev.skyhub;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import dev.skyhub.adapter.fallback.FallbackModMenuAdapter;
-import dev.skyhub.adapter.framework.MeowddingOverlayAdapter;
-import dev.skyhub.adapter.framework.MidnightLibAdapter;
-import dev.skyhub.adapter.framework.ResourcefulConfigAdapter;
-import dev.skyhub.adapter.mod.OdinAdapter;
-import dev.skyhub.adapter.mod.SboAdapter;
-import dev.skyhub.adapter.mod.SkyHanniAdapter;
-import dev.skyhub.adapter.mod.SkyblockerAdapter;
-import dev.skyhub.adapter.mod.StellaAdapter;
 import dev.skyhub.config.CustomMenuLayout;
 import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.ModuleCommand;
@@ -23,7 +14,6 @@ import dev.skyhub.ui.SkyHubScreen;
 import dev.skyhub.ui.SkyHubSettingsScreen;
 import dev.skyhub.ui.UnifiedHudCanvasScreen;
 import dev.uniconfig.api.SettingEntry;
-import dev.uniconfig.runtime.UnifiedRegistry;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -59,7 +49,7 @@ public final class SkyHubClient implements ClientModInitializer {
     public void onInitializeClient() {
         SkyHubConfig.load();
         CustomMenuManager.getInstance().reload();
-        registerAdapters();
+        SkyHubRegistry.INSTANCE.discoverAdapters();
         registerKeyMappings();
         registerCommands();
 
@@ -90,26 +80,6 @@ public final class SkyHubClient implements ClientModInitializer {
         });
 
         LOGGER.info("[SkyHub] Initialized for Minecraft 26.2. Press '\\' or run /skyhub to open.");
-    }
-
-    private void registerAdapters() {
-        UnifiedRegistry registry = SkyHubRegistry.INSTANCE;
-        registry.clearAdapters();
-
-        // Tier-2: Mod-specific adapters (custom registries & HUD positions)
-        registry.registerAdapter(new SkyHanniAdapter());
-        registry.registerAdapter(new SkyblockerAdapter());
-        registry.registerAdapter(new OdinAdapter());
-        registry.registerAdapter(new StellaAdapter());
-        registry.registerAdapter(new SboAdapter());
-
-        // Tier-1: Framework adapters (cover multiple mods in one pass)
-        registry.registerAdapter(new MeowddingOverlayAdapter());
-        registry.registerAdapter(new ResourcefulConfigAdapter());
-        registry.registerAdapter(new MidnightLibAdapter());
-
-        // Tier-3: Universal fallback (ModMenu & native command openers)
-        registry.registerAdapter(new FallbackModMenuAdapter());
     }
 
     private void registerKeyMappings() {

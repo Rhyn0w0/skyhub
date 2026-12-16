@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "skyhub_adapter_skyblocker",
+  "version": "${version}",
+  "name": "SkyHub Adapter - Skyblocker",
+  "environment": "client",
+  "license": "MIT",
+  "entrypoints": {
+    "uniconfig:adapter": [
+      "dev.skyhub.adapter.mod.SkyblockerAdapter"
+    ]
+  },
+  "depends": {
+    "skyhub": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25"
+  }
+}

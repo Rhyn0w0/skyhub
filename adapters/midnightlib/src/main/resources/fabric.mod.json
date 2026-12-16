@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "skyhub_adapter_midnightlib",
+  "version": "${version}",
+  "name": "SkyHub Adapter - MidnightLib",
+  "environment": "client",
+  "license": "MIT",
+  "entrypoints": {
+    "uniconfig:adapter": [
+      "dev.skyhub.adapter.framework.MidnightLibAdapter"
+    ]
+  },
+  "depends": {
+    "skyhub": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25"
+  }
+}

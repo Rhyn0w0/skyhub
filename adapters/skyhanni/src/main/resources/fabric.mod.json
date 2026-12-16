@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "skyhub_adapter_skyhanni",
+  "version": "${version}",
+  "name": "SkyHub Adapter - SkyHanni",
+  "environment": "client",
+  "license": "MIT",
+  "entrypoints": {
+    "uniconfig:adapter": [
+      "dev.skyhub.adapter.mod.SkyHanniAdapter"
+    ]
+  },
+  "depends": {
+    "skyhub": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25"
+  }
+}

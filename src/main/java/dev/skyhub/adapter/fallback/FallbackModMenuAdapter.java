@@ -1,11 +1,11 @@
 package dev.skyhub.adapter.fallback;
 
 import dev.skyhub.model.ModCatalog;
-import dev.skyhub.util.Reflect;
 import dev.uniconfig.api.AdapterHealth;
 import dev.uniconfig.runtime.AdapterContext;
 import dev.uniconfig.runtime.ModAdapter;
 import dev.uniconfig.runtime.ModEntry;
+import dev.uniconfig.runtime.Reflect;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.entrypoint.EntrypointContainer;

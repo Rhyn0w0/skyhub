@@ -144,7 +144,7 @@ modrinth {
 }
 
 // Both internal libraries ship as classes in the single SkyHub mod.
-subprojects { library ->
+configure([project(':uniconfig-api'), project(':uniconfig-runtime')]) { library ->
     library.pluginManager.withPlugin('java-library') {
         library.tasks.withType(JavaCompile).configureEach {
             options.release = 25
@@ -154,4 +154,40 @@ subprojects { library ->
         rootProject.tasks.named('jar') { from main.output }
         rootProject.tasks.named('sourcesJar') { from main.allSource }
     }
+}
+
+def adapters = project(':adapters').subprojects
+configure(adapters) { adapter ->
+    apply plugin: 'net.fabricmc.fabric-loom'
+    version = providers.gradleProperty("adapterVersion.${adapter.name}").getOrElse('1.0.0')
+    base.archivesName = "skyhub-adapter-${adapter.name}"
+
+    dependencies {
+        minecraft "com.mojang:minecraft:${minecraft_version}"
+        compileOnly "net.fabricmc:fabric-loader:${loader_version}"
+        compileOnly project(':uniconfig-runtime')
+    }
+    tasks.named('processResources') {
+        def metadata = [version: adapter.version, minecraft_version: minecraft_version]
+        inputs.properties(metadata)
+        filesMatching('fabric.mod.json') { expand(metadata) }
+    }
+    tasks.named('jar') { from rootProject.file('LICENSE') }
+    tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
+        enabled = false
+    }
+}
+
+adapters.findAll { it.name != 'example' }.each { adapter ->
+    dependencies {
+        include project(adapter.path)
+        localRuntime project(adapter.path)
+        testImplementation project(adapter.path)
+    }
+}
+
+test {
+    dependsOn tasks.jar
+    inputs.file(tasks.jar.archiveFile)
+    systemProperty 'skyhub.testJar', tasks.jar.archiveFile.get().asFile.absolutePath
 }

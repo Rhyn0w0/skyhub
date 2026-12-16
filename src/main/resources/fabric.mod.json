@@ -19,6 +19,9 @@
     "client": [
       "dev.skyhub.SkyHubClient"
     ],
+    "uniconfig:adapter": [
+      "dev.skyhub.adapter.fallback.FallbackModMenuAdapter"
+    ],
     "modmenu": [
       "dev.skyhub.compat.SkyHubModMenu"
     ]

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "skyhub_adapter_meowdding",
+  "version": "${version}",
+  "name": "SkyHub Adapter - MeowddingOverlay",
+  "environment": "client",
+  "license": "MIT",
+  "entrypoints": {
+    "uniconfig:adapter": [
+      "dev.skyhub.adapter.framework.MeowddingOverlayAdapter"
+    ]
+  },
+  "depends": {
+    "skyhub": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25"
+  }
+}

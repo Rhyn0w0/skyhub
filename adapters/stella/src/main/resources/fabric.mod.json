@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "skyhub_adapter_stella",
+  "version": "${version}",
+  "name": "SkyHub Adapter - Stella",
+  "environment": "client",
+  "license": "MIT",
+  "entrypoints": {
+    "uniconfig:adapter": [
+      "dev.skyhub.adapter.mod.StellaAdapter"
+    ]
+  },
+  "depends": {
+    "skyhub": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25"
+  }
+}
