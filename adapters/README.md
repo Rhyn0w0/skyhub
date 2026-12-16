@@ -11,7 +11,7 @@ Use JDK 25 from the repository root.
 ./gradlew :adapters:example:build
 ```
 
-Each build puts the standalone JAR in that adapter's `build/libs/` directory. Install it alongside a SkyHub build with adapter discovery and restart Minecraft. For a first-party update keep the existing mod ID and raise the adapter version. Remove any previous standalone copy before installing the update. Fabric resolves the standalone and nested copies by mod ID. Remove the standalone JAR to return to the bundled version.
+Run `./gradlew test` at the repository root for the shared adapter and packaging tests. Each build puts the standalone JAR in that adapter's `build/libs/` directory. Install it alongside a SkyHub build with adapter discovery and restart Minecraft. Keep the dependency on the Fabric alias `skyhub_adapter_api_v1` so older SkyHub builds reject incompatible adapters. For a first-party update keep the existing mod ID and raise the adapter version. Remove any previous standalone copy before installing the update. Fabric resolves the standalone and nested copies by mod ID. Remove the standalone JAR to return to the bundled version.
 
 For a local version override use `./gradlew :adapters:skyhanni:jar -PadapterVersion.skyhanni=1.0.1`. For a lasting version change set `adapterVersion.skyhanni=1.0.1` in the root Gradle properties. Rebuild SkyHub to include the new version in future downloads.
 

@@ -94,9 +94,11 @@ processResources {
     }
 }
 
-tasks.withType(JavaCompile).configureEach {
-    it.options.release = 25
-    it.options.encoding = 'UTF-8'
+allprojects {
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 25
+        options.encoding = 'UTF-8'
+    }
 }
 
 java {
@@ -146,11 +148,8 @@ modrinth {
 // Both internal libraries ship as classes in the single SkyHub mod.
 configure([project(':uniconfig-api'), project(':uniconfig-runtime')]) { library ->
     library.pluginManager.withPlugin('java-library') {
-        library.tasks.withType(JavaCompile).configureEach {
-            options.release = 25
-            options.encoding = 'UTF-8'
-        }
         def main = library.sourceSets.main
+        rootProject.tasks.named("hotswap") { classDirectories.from(main.output.classesDirs) }
         rootProject.tasks.named('jar') { from main.output }
         rootProject.tasks.named('sourcesJar') { from main.allSource }
     }
@@ -159,6 +158,7 @@ configure([project(':uniconfig-api'), project(':uniconfig-runtime')]) { library 
 def adapters = project(':adapters').subprojects
 configure(adapters) { adapter ->
     apply plugin: 'net.fabricmc.fabric-loom'
+    group = rootProject.group
     version = providers.gradleProperty("adapterVersion.${adapter.name}").getOrElse('1.0.0')
     base.archivesName = "skyhub-adapter-${adapter.name}"
 
@@ -179,6 +179,8 @@ configure(adapters) { adapter ->
 }
 
 adapters.findAll { it.name != 'example' }.each { adapter ->
+    def adapterClasses = adapter.sourceSets.main.output.classesDirs
+    tasks.named("hotswap") { classDirectories.from(adapterClasses) }
     dependencies {
         include project(adapter.path)
         localRuntime project(adapter.path)
@@ -189,5 +191,6 @@ adapters.findAll { it.name != 'example' }.each { adapter ->
 test {
     dependsOn tasks.jar
     inputs.file(tasks.jar.archiveFile)
-    systemProperty 'skyhub.testJar', tasks.jar.archiveFile.get().asFile.absolutePath
+    def releaseJar = tasks.jar.archiveFile
+    jvmArgumentProviders.add({ ["-Dskyhub.testJar=${releaseJar.get().asFile.absolutePath}"] } as CommandLineArgumentProvider)
 }

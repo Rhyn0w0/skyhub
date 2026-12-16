@@ -16,9 +16,12 @@ class AdapterPackagingTest {
     @Test
     void releaseContainsLoadableAdaptersWithoutBundlingTheExampleOrDuplicatingTheRuntime() throws Exception {
         var ids = new HashSet<String>();
-        try (var host = new ZipFile(System.getProperty("skyhub.testJar"))) {
+        String jarPath = System.getProperty("skyhub.testJar");
+        assertNotNull(jarPath, "Run this packaging test with ./gradlew test");
+        try (var host = new ZipFile(jarPath)) {
             var descriptor = host.getInputStream(host.getEntry("fabric.mod.json")).readAllBytes();
             var metadata = JsonParser.parseString(new String(descriptor, StandardCharsets.UTF_8)).getAsJsonObject();
+            assertEquals("skyhub_adapter_api_v1", metadata.getAsJsonArray("provides").get(0).getAsString());
             for (var jar : metadata.getAsJsonArray("jars")) {
                 String file = jar.getAsJsonObject().get("file").getAsString();
                 if (!file.startsWith("META-INF/jars/skyhub-adapter-")) continue;
@@ -35,6 +38,10 @@ class AdapterPackagingTest {
                     assertNotNull(json, file);
                     var mod = JsonParser.parseString(json).getAsJsonObject();
                     assertTrue(ids.add(mod.get("id").getAsString()), file);
+                    assertTrue(mod.getAsJsonObject("depends").has("skyhub_adapter_api_v1"));
+                    var menu = mod.getAsJsonObject("custom").getAsJsonObject("modmenu");
+                    assertEquals("skyhub", menu.get("parent").getAsString());
+                    assertEquals("library", menu.getAsJsonArray("badges").get(0).getAsString());
                     var entrypoints = mod.getAsJsonObject("entrypoints").getAsJsonArray("uniconfig:adapter");
                     assertEquals(1, entrypoints.size());
                     String type = entrypoints.get(0).getAsString();

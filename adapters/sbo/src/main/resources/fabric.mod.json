@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "skyhub_adapter_sbo",
   "version": "${version}",
-  "name": "SkyHub Adapter - Sbo",
+  "name": "SkyHub Adapter - SBO",
   "environment": "client",
   "license": "MIT",
   "entrypoints": {
@@ -13,6 +13,15 @@
   "depends": {
     "skyhub": "*",
     "minecraft": "~${minecraft_version}",
-    "java": ">=25"
+    "java": ">=25",
+    "skyhub_adapter_api_v1": "*"
+  },
+  "custom": {
+    "modmenu": {
+      "parent": "skyhub",
+      "badges": [
+        "library"
+      ]
+    }
   }
 }
