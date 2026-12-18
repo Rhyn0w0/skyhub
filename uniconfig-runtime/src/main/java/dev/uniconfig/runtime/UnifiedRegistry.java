@@ -2,6 +2,7 @@ package dev.uniconfig.runtime;
 
 import dev.uniconfig.api.HudWidget;
 import dev.uniconfig.api.SettingEntry;
+import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -11,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Central registry that runs all framework, mod-specific, and fallback adapters
@@ -22,7 +24,9 @@ public final class UnifiedRegistry {
     private final Comparator<ModEntry> order;
     private final Consumer<ModEntry> initializeMod;
 
-    private final List<ModAdapter> adapters = new ArrayList<>();
+    private record Registration(String owner, String id, int priority, ModAdapter adapter) {}
+
+    private final List<Registration> adapters = new ArrayList<>();
     private List<ModEntry> mods = List.of();
     private Map<String, ModEntry> modsById = Map.of();
     private List<SettingEntry> settings = List.of();
@@ -34,13 +38,47 @@ public final class UnifiedRegistry {
         this.initializeMod = initializeMod;
     }
 
+    public void discoverAdapters() {
+        clearAdapters();
+        var containers = FabricLoader.getInstance().getEntrypointContainers("uniconfig:adapter", ModAdapter.class);
+        for (var container : containers) {
+            String owner = container.getProvider().getMetadata().getId();
+            loadAdapter(owner, container::getEntrypoint);
+        }
+        LOGGER.info("Discovered {} UniConfig adapters", adapters.size());
+        for (Registration adapter : adapters) {
+            LOGGER.debug("Adapter {} from {} at priority {}", adapter.id(), adapter.owner(), adapter.priority());
+        }
+    }
+
+    void loadAdapter(String owner, Supplier<ModAdapter> factory) {
+        try {
+            registerAdapter(owner, factory.get());
+        } catch (VirtualMachineError fatal) {
+            throw fatal;
+        } catch (Throwable failure) {
+            LOGGER.warn("Failed to load UniConfig adapter from {}", owner, failure);
+        }
+    }
+
     public void registerAdapter(ModAdapter adapter) {
-        adapters.add(adapter);
-        adapters.sort(Comparator.comparingInt(ModAdapter::priority));
+        registerAdapter("programmatic", adapter);
+    }
+
+    private void registerAdapter(String owner, ModAdapter adapter) {
+        String id = adapter.getClass().getName();
+        if (adapters.stream().anyMatch(existing -> existing.id().equals(id))) {
+            LOGGER.warn("Ignoring duplicate adapter {} from {}", id, owner);
+            return;
+        }
+        adapters.add(new Registration(owner, id, adapter.priority(), adapter));
+        adapters.sort(Comparator.comparingInt(Registration::priority).thenComparing(Registration::id));
+        initialized = false;
     }
 
     public void clearAdapters() {
         adapters.clear();
+        initialized = false;
     }
 
     public void ensureInitialized() {
@@ -53,12 +91,13 @@ public final class UnifiedRegistry {
         long start = System.currentTimeMillis();
         AdapterContext ctx = new AdapterContext(initializeMod);
 
-        for (ModAdapter adapter : adapters) {
+        for (Registration registration : adapters) {
             try {
-                adapter.collect(ctx);
-            } catch (Throwable t) {
-                LOGGER.warn("Adapter '{}' threw unexpectedly and was isolated: {}",
-                    adapter.name(), t.toString());
+                registration.adapter().collect(ctx);
+            } catch (VirtualMachineError fatal) {
+                throw fatal;
+            } catch (Throwable failure) {
+                LOGGER.warn("Adapter {} from {} failed during collection", registration.id(), registration.owner(), failure);
             }
         }
 

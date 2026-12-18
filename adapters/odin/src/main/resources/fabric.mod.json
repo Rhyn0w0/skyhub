@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "skyhub_adapter_odin",
+  "version": "${version}",
+  "name": "SkyHub Adapter - Odin",
+  "environment": "client",
+  "license": "MIT",
+  "entrypoints": {
+    "uniconfig:adapter": [
+      "dev.skyhub.adapter.mod.OdinAdapter"
+    ]
+  },
+  "depends": {
+    "skyhub": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25",
+    "skyhub_adapter_api_v1": "*"
+  },
+  "custom": {
+    "modmenu": {
+      "parent": "skyhub",
+      "badges": [
+        "library"
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "skyhub_adapter_example",
+  "version": "${version}",
+  "name": "SkyHub Adapter - Example",
+  "environment": "client",
+  "license": "MIT",
+  "entrypoints": {
+    "uniconfig:adapter": [
+      "example.ExampleAdapter"
+    ]
+  },
+  "depends": {
+    "skyhub": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25",
+    "skyhub_adapter_api_v1": "*"
+  }
+}

@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "skyhub",
+  "provides": ["skyhub_adapter_api_v1"],
   "version": "${version}",
   "name": "SkyHub",
   "description": "Unified settings hub, global fuzzy search, and drag-and-drop HUD canvas for Hypixel SkyBlock mods on Fabric 26.2.",
@@ -18,6 +19,9 @@
   "entrypoints": {
     "client": [
       "dev.skyhub.SkyHubClient"
+    ],
+    "uniconfig:adapter": [
+      "dev.skyhub.adapter.fallback.FallbackModMenuAdapter"
     ],
     "modmenu": [
       "dev.skyhub.compat.SkyHubModMenu"

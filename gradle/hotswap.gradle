@@ -24,8 +24,8 @@ abstract class HotswapTask extends DefaultTask {
     @Input
     abstract Property<Boolean> getForceAll()
 
-    @Internal
-    abstract DirectoryProperty getClassesDir()
+    @Classpath
+    abstract ConfigurableFileCollection getClassDirectories()
 
     @Internal
     abstract RegularFileProperty getStateFile()
@@ -36,11 +36,6 @@ abstract class HotswapTask extends DefaultTask {
 
     @TaskAction
     void hotswap() {
-        Path root = classesDir.get().asFile.toPath().toAbsolutePath().normalize()
-        if (!Files.isDirectory(root)) {
-            throw new GradleException("Compiled classes directory not found: ${root}")
-        }
-
         String prefix = packagePrefix.get()
         Path statePath = stateFile.get().asFile.toPath()
         Map<String, String> previousHashes = forceAll.get() ? [:] : HotswapTask.loadHashes(statePath)
@@ -48,22 +43,25 @@ abstract class HotswapTask extends DefaultTask {
         Map<String, String> currentHashes = new LinkedHashMap<>()
         Map<String, byte[]> changedClasses = new LinkedHashMap<>()
 
-        Files.walk(root).withCloseable { stream ->
-            stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".class") }
-                .sorted()
-                .forEach { Path file ->
-                    String rel = root.relativize(file).toString().replace('\\', '/')
-                    String className = rel.substring(0, rel.length() - ".class".length()).replace('/', '.')
-                    if (!prefix.isEmpty() && !className.startsWith(prefix)) {
-                        return
+        classDirectories.files.each { directory ->
+            Path root = directory.toPath()
+            Files.walk(root).withCloseable { stream ->
+                stream.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".class") }
+                    .sorted()
+                    .forEach { Path file ->
+                        String rel = root.relativize(file).toString().replace('\\', '/')
+                        String className = rel.substring(0, rel.length() - ".class".length()).replace('/', '.')
+                        if (!prefix.isEmpty() && !className.startsWith(prefix)) {
+                            return
+                        }
+                        byte[] bytes = Files.readAllBytes(file)
+                        String hash = HotswapTask.sha256Hex(bytes)
+                        currentHashes.put(className, hash)
+                        if (previousHashes.isEmpty() || previousHashes.get(className) != hash) {
+                            changedClasses.put(className, bytes)
+                        }
                     }
-                    byte[] bytes = Files.readAllBytes(file)
-                    String hash = HotswapTask.sha256Hex(bytes)
-                    currentHashes.put(className, hash)
-                    if (previousHashes.isEmpty() || previousHashes.get(className) != hash) {
-                        changedClasses.put(className, bytes)
-                    }
-                }
+            }
         }
 
         if (changedClasses.isEmpty()) {
@@ -190,8 +188,8 @@ tasks.register("hotswap", HotswapTask) {
     dependsOn(tasks.named("compileJava"), tasks.named("processResources"))
     host.set(providers.gradleProperty("skyhub.hotswapHost").orElse("127.0.0.1"))
     port.set(providers.gradleProperty("skyhub.hotswapPort").map { Integer.parseInt(it) }.orElse(5005))
-    packagePrefix.set(providers.gradleProperty("skyhub.hotswapPackage").orElse("dev.skyhub."))
+    packagePrefix.set(providers.gradleProperty("skyhub.hotswapPackage").orElse("dev."))
     forceAll.set(providers.gradleProperty("skyhub.hotswapAll").map { it.toBoolean() }.orElse(false))
-    classesDir.set(tasks.named("compileJava", JavaCompile).flatMap { it.destinationDirectory })
+    classDirectories.from(sourceSets.main.output.classesDirs)
     stateFile.set(layout.buildDirectory.file("tmp/hotswap-hashes.json"))
 }
