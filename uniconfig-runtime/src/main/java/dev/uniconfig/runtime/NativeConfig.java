@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.CharacterCodingException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,12 +49,12 @@ public final class NativeConfig {
     private JsonObject read() {
         try {
             if (Files.notExists(file)) return new JsonObject();
-            String input = Files.readString(file);
             try {
-                return JsonParser.parseString(input).getAsJsonObject();
-            } catch (RuntimeException malformed) {
+                return JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            } catch (CharacterCodingException | RuntimeException malformed) {
                 Path backup = Files.createTempFile(file.getParent(), modId + "-", ".invalid.json");
-                Files.writeString(backup, input);
+                Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+                needsInitialization = true;
                 LoggerFactory.getLogger(NativeConfig.class).warn("Saved invalid config to {}", backup, malformed);
                 return new JsonObject();
             }
@@ -113,7 +114,9 @@ public final class NativeConfig {
                     : initial instanceof Boolean ? primitive.isBoolean() : primitive.isString()) {
                     try {
                         @SuppressWarnings("unchecked")
-                        T loaded = (T) JSON.fromJson(stored, initial.getClass());
+                        T loaded = initial instanceof Integer
+                            ? (T) Integer.valueOf(primitive.getAsBigDecimal().intValueExact())
+                            : (T) JSON.fromJson(stored, initial.getClass());
                         if (loaded != null && valid.test(loaded)) value = loaded;
                     } catch (RuntimeException invalid) {
                         LoggerFactory.getLogger(NativeConfig.class).warn("Invalid value for {} in {}", key, file);
@@ -156,10 +159,17 @@ public final class NativeConfig {
         }
     }
 
+    private void validateSetting(String key, String name) {
+        if (finished) throw new IllegalStateException("Registration is closed");
+        if (key == null || !key.matches("[a-zA-Z0-9_.-]+") || settings.containsKey(key)) {
+            throw new IllegalArgumentException("Invalid or duplicate key: " + key);
+        }
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("Missing name for " + key);
+    }
+
     private <T> Value<T> add(String key, String name, String category, SettingType type, T initial,
                              Predicate<T> valid, Consumer<SettingEntry.Builder> options) {
-        if (finished) throw new IllegalStateException("Registration is closed");
-        if (!key.matches("[a-zA-Z0-9_.-]+") || settings.containsKey(key)) throw new IllegalArgumentException(key);
+        validateSetting(key, name);
         var value = new Value<>(key, initial, valid);
         var builder = SettingEntry.builder().modId(modId).modName(modName).id(modId + ":" + key)
             .name(name).category(category).type(type).access(new SettingAccess() {
@@ -189,12 +199,21 @@ public final class NativeConfig {
     }
 
     public HudWidget hud(String key, String name, int x, int y, double scale, IntSupplier width, IntSupplier height) {
+        validateSetting(key, name);
+        for (String suffix : List.of(".enabled", ".x", ".y", ".scale")) {
+            validateSetting(key + suffix, name);
+        }
+        Objects.requireNonNull(width);
+        Objects.requireNonNull(height);
+        if (!validCoordinate(x) || !validCoordinate(y) || !validScale(scale)) {
+            throw new IllegalArgumentException("Invalid HUD defaults for " + key);
+        }
         String category = "HUD / " + name;
         var enabled = add(key + ".enabled", name + " enabled", category, SettingType.BOOLEAN, true, v -> true, b -> {});
         var left = coordinate(key + ".x", name + " X", category, x);
         var top = coordinate(key + ".y", name + " Y", category, y);
         var zoom = add(key + ".scale", name + " scale", category, SettingType.DOUBLE, scale,
-            v -> v >= 0.25 && v <= 4, b -> b.range(0.25, 4, 0.01));
+            NativeConfig::validScale, b -> b.range(0.25, 4, 0.01));
         var widget = HudWidget.builder().id(modId + ":" + key).modId(modId).modName(modName).name(name)
             .enabled(enabled::get, v -> enabled.update(v, false))
             .position(left::get, top::get, v -> left.update(v, false), v -> top.update(v, false))
@@ -209,8 +228,11 @@ public final class NativeConfig {
         return widget;
     }
 
+    private static boolean validCoordinate(int value) { return value >= -32768 && value <= 32767; }
+    private static boolean validScale(double value) { return value >= 0.25 && value <= 4; }
+
     private Value<Integer> coordinate(String key, String name, String category, int initial) {
-        return add(key, name, category, SettingType.INT, initial, v -> v >= -32768 && v <= 32767,
+        return add(key, name, category, SettingType.INT, initial, NativeConfig::validCoordinate,
             b -> b.range(-32768, 32767, 1));
     }
 }

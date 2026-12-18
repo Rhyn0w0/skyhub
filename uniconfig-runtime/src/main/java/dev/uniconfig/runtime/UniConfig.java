@@ -14,6 +14,7 @@ public final class UniConfig {
     private UniConfig() {}
 
     public static <T> T register(String modId, Function<NativeConfig, T> define) {
+        Objects.requireNonNull(define, "define");
         var loader = FabricLoader.getInstance();
         var mod = loader.getModContainer(modId).orElseThrow(() -> new IllegalArgumentException("Unknown mod " + modId));
         if (CONFIGS.containsKey(modId)) throw new IllegalStateException("Already registered " + modId);
@@ -23,6 +24,8 @@ public final class UniConfig {
         CONFIGS.put(modId, config);
         return result;
     }
+
+    static int registrationCount() { return CONFIGS.size(); }
 
     static void collect(AdapterContext context) {
         CONFIGS.values().forEach(config -> config.collect(context));

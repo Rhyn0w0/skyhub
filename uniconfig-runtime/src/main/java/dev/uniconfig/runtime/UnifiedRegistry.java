@@ -31,7 +31,7 @@ public final class UnifiedRegistry {
     private Map<String, ModEntry> modsById = Map.of();
     private List<SettingEntry> settings = List.of();
     private List<HudWidget> hudWidgets = List.of();
-    private boolean initialized = false;
+    private int indexedNativeConfigs = -1;
 
     public UnifiedRegistry(Comparator<ModEntry> order, Consumer<ModEntry> initializeMod) {
         this.order = order;
@@ -73,16 +73,16 @@ public final class UnifiedRegistry {
         }
         adapters.add(new Registration(owner, id, adapter.priority(), adapter));
         adapters.sort(Comparator.comparingInt(Registration::priority).thenComparing(Registration::id));
-        initialized = false;
+        indexedNativeConfigs = -1;
     }
 
     public void clearAdapters() {
         adapters.clear();
-        initialized = false;
+        indexedNativeConfigs = -1;
     }
 
     public void ensureInitialized() {
-        if (!initialized) {
+        if (indexedNativeConfigs != UniConfig.registrationCount()) {
             refresh();
         }
     }
@@ -90,6 +90,7 @@ public final class UnifiedRegistry {
     public void refresh() {
         long start = System.currentTimeMillis();
         AdapterContext ctx = new AdapterContext(initializeMod);
+        int nativeCount = UniConfig.registrationCount();
         UniConfig.collect(ctx);
 
         for (Registration registration : adapters) {
@@ -129,7 +130,7 @@ public final class UnifiedRegistry {
         this.modsById = Map.copyOf(byId);
         this.settings = List.copyOf(ctx.settings());
         this.hudWidgets = List.copyOf(ctx.hudWidgets());
-        this.initialized = true;
+        this.indexedNativeConfigs = nativeCount;
 
         long elapsed = System.currentTimeMillis() - start;
         LOGGER.info(

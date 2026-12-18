@@ -15,3 +15,9 @@ dependencies {
 tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
     enabled = false
 }
+
+processResources {
+    def target = project.minecraft_version
+    inputs.property 'minecraft_version', target
+    filesMatching('fabric.mod.json') { expand(minecraft_version: target) }
+}

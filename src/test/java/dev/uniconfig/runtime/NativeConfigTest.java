@@ -107,4 +107,50 @@ class NativeConfigTest {
         assertTrue(open().toggle("flag", "Flag", false).get());
         assertThrows(IllegalArgumentException.class, () -> new NativeConfig(directory, "../other", "Other"));
     }
+
+    @Test
+    void invalidWidgetsDoNotRegisterPartialSettings() throws Exception {
+        var config = open();
+        config.toggle("existing.scale", "Existing", true);
+        for (String key : new String[]{null, "", "existing"}) {
+            assertThrows(IllegalArgumentException.class, () -> config.hud(key, "Name", 1, 2, 1, () -> 40, () -> 20));
+        }
+        assertThrows(IllegalArgumentException.class, () -> config.hud("test", null, 1, 2, 1, () -> 40, () -> 20));
+        assertThrows(IllegalArgumentException.class, () -> config.hud("test", "Name", 1, 40000, 1, () -> 40, () -> 20));
+        assertThrows(IllegalArgumentException.class, () -> config.hud("test", "Name", 1, 2, Double.NaN, () -> 40, () -> 20));
+        assertThrows(IllegalArgumentException.class, () -> config.toggle("other", " ", true));
+        config.finish();
+        var context = new AdapterContext();
+        config.collect(context);
+        assertEquals(1, context.settings().size());
+        assertTrue(context.hudWidgets().isEmpty());
+        var stored = com.google.gson.JsonParser.parseString(Files.readString(directory.resolve("sample.json")));
+        assertEquals(java.util.Set.of("existing.scale"), stored.getAsJsonObject().keySet());
+    }
+
+    @Test
+    void rejectsFractionalAndOverflowingIntegersWithoutTruncation() throws Exception {
+        Files.writeString(directory.resolve("sample.json"), """
+            {"fraction":3.7,"overflow":4294967301,"exact":3.0}
+            """);
+        var config = open();
+        assertEquals(9, config.integer("fraction", "Fraction", 9, 0, 100).get());
+        assertEquals(9, config.integer("overflow", "Overflow", 9, 0, 100).get());
+        assertEquals(3, config.integer("exact", "Exact", 9, 0, 100).get());
+    }
+
+    @Test
+    void preservesInvalidUtf8ExactlyAndRecoversOnlyOnce() throws Exception {
+        byte[] raw = {'{', (byte) 0xc3};
+        Path file = directory.resolve("sample.json");
+        Files.write(file, raw);
+        open().finish();
+        open().finish();
+        assertEquals("{}", Files.readString(file));
+        try (var files = Files.list(directory)) {
+            var backups = files.filter(p -> p.toString().endsWith(".invalid.json")).toList();
+            assertEquals(1, backups.size());
+            assertArrayEquals(raw, Files.readAllBytes(backups.getFirst()));
+        }
+    }
 }
