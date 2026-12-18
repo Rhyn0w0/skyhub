@@ -3,6 +3,8 @@ package dev.skyhub.ui;
 import dev.skyhub.config.SkyHubConfig;
 import dev.skyhub.model.FeatureCategory;
 import dev.skyhub.model.ModCatalog;
+import dev.skyhub.registry.FuzzySearchIndex;
+import dev.skyhub.registry.HudSearchIndex;
 import dev.skyhub.registry.SkyHubRegistry;
 import dev.uniconfig.api.HudWidget;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -108,6 +110,8 @@ public final class UnifiedHudCanvasScreen extends Screen {
     private int sidebar;
     private HudViewport view;
     private String widgetQuery = "";
+    private HudWidget linkedWidget;
+    private HudSearchIndex widgetIndex;
     private List<HudWidget> widgetMatches = List.of();
     private int listScroll;
     private boolean searching;
@@ -128,6 +132,14 @@ public final class UnifiedHudCanvasScreen extends Screen {
         this.filterModId = initialModId;
         this.returnScreen = returnScreen;
         this.snapEnabled = SkyHubConfig.get().hudSnappingDefault();
+    }
+
+    static UnifiedHudCanvasScreen forWidget(Screen parent, HudWidget widget) {
+        var screen = new UnifiedHudCanvasScreen(parent, widget.modId());
+        screen.widgetQuery = widget.name();
+        screen.linkedWidget = widget;
+        screen.selectedWidget = widget;
+        return screen;
     }
 
     @Override
@@ -234,6 +246,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             .thenComparing(HudWidget::modName)
             .thenComparing(HudWidget::name, String.CASE_INSENSITIVE_ORDER));
         visibleWidgets = filtered;
+        widgetIndex = new HudSearchIndex(visibleWidgets);
         filterWidgetList();
 
         computeToolbarLayout();
@@ -242,6 +255,10 @@ public final class UnifiedHudCanvasScreen extends Screen {
     private void selectWidget(HudWidget widget) {
         selectedWidget = widget;
         searching = false;
+        revealWidget(widget);
+    }
+
+    private void revealWidget(HudWidget widget) {
         int y = widgetMatches.indexOf(widget) * ROW;
         listScroll = Math.max(y + ROW - listHeight(), Math.min(listScroll, y));
     }
@@ -251,14 +268,15 @@ public final class UnifiedHudCanvasScreen extends Screen {
     }
 
     private void filterWidgetList() {
-        String query = widgetQuery.strip().toLowerCase(Locale.ROOT);
-        widgetMatches = query.isEmpty() ? visibleWidgets : visibleWidgets.stream()
-            .filter(w -> (w.modId() + " " + w.modName() + " " + w.name() + " " + w.category()).toLowerCase(Locale.ROOT).contains(query))
-            .sorted(Comparator.comparing(w -> !w.name().toLowerCase(Locale.ROOT).startsWith(query)))
-            .toList();
+        if (linkedWidget != null) {
+            widgetMatches = visibleWidgets.contains(linkedWidget) ? List.of(linkedWidget) : List.of();
+        } else {
+            widgetMatches = widgetQuery.isBlank() ? visibleWidgets : widgetIndex.search(
+                new FuzzySearchIndex.FilterOptions(widgetQuery, null, null, SkyHubConfig.get().favoriteMods()), HudSearchIndex.Surface.EDITOR);
+        }
         listScroll = 0;
         if (selectedWidget != null) {
-            if (widgetMatches.contains(selectedWidget)) selectWidget(selectedWidget);
+            if (widgetMatches.contains(selectedWidget)) revealWidget(selectedWidget);
             else selectedWidget = null;
         }
     }
@@ -678,6 +696,11 @@ public final class UnifiedHudCanvasScreen extends Screen {
                 int y = dy + 3 - (int) dropdownScroll;
                 for (DropdownItem item : activeDropdownItems()) {
                     if (my >= y && my < y + DROPDOWN_ROW_H) {
+                        if (linkedWidget != null) {
+                            linkedWidget = null;
+                            widgetQuery = "";
+                            selectedWidget = null;
+                        }
                         if (openDropdown == OpenDropdown.MOD) {
                             filterModId = item.modId();
                         } else if (openDropdown == OpenDropdown.TYPE) {
@@ -744,6 +767,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             if (my < LIST_TOP) {
                 searching = true;
                 if (mx >= sidebar - 24) {
+                    linkedWidget = null;
                     widgetQuery = "";
                     filterWidgetList();
                 }
@@ -939,6 +963,10 @@ public final class UnifiedHudCanvasScreen extends Screen {
         expanded = false;
         searching = true;
         computeToolbarLayout();
+        if (linkedWidget != null) {
+            linkedWidget = null;
+            widgetQuery = "";
+        }
         if (widgetQuery.length() < 60 && !Character.isISOControl(event.codepoint())) {
             widgetQuery += Character.toString(event.codepoint());
             filterWidgetList();
@@ -954,7 +982,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             if (index < widgetMatches.size()) selectWidget(widgetMatches.get(index));
             return true;
         }
-        if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_ESCAPE && !widgetQuery.isEmpty()) {
+        if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_ESCAPE && linkedWidget == null && !widgetQuery.isEmpty()) {
             widgetQuery = "";
             filterWidgetList();
             searching = false;
@@ -962,6 +990,8 @@ public final class UnifiedHudCanvasScreen extends Screen {
         }
         if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_BACKSPACE) {
             if (!widgetQuery.isEmpty()) {
+                linkedWidget = null;
+                searching = true;
                 widgetQuery = widgetQuery.substring(0, widgetQuery.offsetByCodePoints(widgetQuery.length(), -1));
                 filterWidgetList();
             }

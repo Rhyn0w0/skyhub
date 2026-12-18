@@ -1,6 +1,7 @@
 package dev.skyhub.ui;
 
 import dev.skyhub.model.ModCatalog;
+import dev.uniconfig.api.HudWidget;
 import dev.uniconfig.api.SettingEntry;
 
 import java.util.ArrayList;
@@ -88,8 +89,13 @@ public final class SettingTreeBuilder {
         NoticeEntry notice,
         int depth,
         boolean firstInGroup,
-        boolean lastInGroup
+        boolean lastInGroup,
+        HudWidget widget
     ) implements VisibleRow {
+        public NoticeItemRow(NoticeEntry notice, int depth, boolean firstInGroup, boolean lastInGroup) {
+            this(notice, depth, firstInGroup, lastInGroup, null);
+        }
+
         @Override
         public int height() {
             return 38;
@@ -125,6 +131,16 @@ public final class SettingTreeBuilder {
     }
 
     private SettingTreeBuilder() {}
+
+    static boolean expandPath(Iterable<SectionNode> nodes, SettingEntry target, Set<String> expanded) {
+        for (SectionNode node : nodes) {
+            if (node.entries().contains(target) || expandPath(node.children().values(), target, expanded)) {
+                expanded.add(node.key());
+                return true;
+            }
+        }
+        return false;
+    }
 
     /**
      * Builds top-level SectionNodes recursively from filtered settings, preserving native insertion order.

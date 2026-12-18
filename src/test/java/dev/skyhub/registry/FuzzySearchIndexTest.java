@@ -14,12 +14,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class FuzzySearchIndexTest {
 
     private static SettingEntry boolSetting(String modId, String modName, String cat, String name, String desc, boolean initial) {
+        return boolSetting(modId, modName, cat, "", name, desc, initial);
+    }
+
+    private static SettingEntry boolSetting(String modId, String modName, String cat, String subcategory, String name, String desc, boolean initial) {
         AtomicBoolean state = new AtomicBoolean(initial);
         return SettingEntry.builder()
             .id(modId + ":" + cat + ":" + name)
             .modId(modId)
             .modName(modName)
             .category(cat)
+            .subcategory(subcategory)
             .name(name)
             .description(desc)
             .type(SettingType.BOOLEAN)
@@ -29,6 +34,112 @@ class FuzzySearchIndexTest {
                 @Override public Object defaultValue() { return false; }
             })
             .build();
+    }
+
+    @Test
+    void broadAndSpecificSearchesPrioritizeDifferentControls() {
+        var toggle = boolSetting("skyhanni", "SkyHanni", "Dungeon", "Trinity Helper", "Enabled", "", false);
+        var color = boolSetting("skyhanni", "SkyHanni", "Dungeon", "Trinity Helper", "Color", "", true);
+        var partial = boolSetting("odin", "Odin", "Other", "Trinity Helper Overlay", "", true);
+        var index = new FuzzySearchIndex(List.of(color, partial, toggle));
+        for (String query : List.of("trinity helper", "sh trinity helper", "dungeons")) {
+            assertEquals(toggle, index.search(new FuzzySearchIndex.FilterOptions(query, null)).getFirst(), query);
+        }
+        assertEquals(List.of(color), index.search(new FuzzySearchIndex.FilterOptions("trinity color", null)));
+    }
+
+    @Test
+    void searchingDoesNotReadLiveSettings() {
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        var entry = SettingEntry.builder().id("test").modId("odin").modName("Odin").name("Solver")
+            .type(SettingType.BOOLEAN).access(new SettingAccess() {
+                @Override public Object get() { reads.incrementAndGet(); return false; }
+                @Override public boolean set(Object value) { return false; }
+            }).build();
+        assertEquals(List.of(entry), FuzzySearchIndex.filter(List.of(entry), new FuzzySearchIndex.FilterOptions("solver", null)));
+        assertEquals(0, reads.get());
+    }
+
+    @Test
+    void directMatchesBeatShallowDescriptionAndFuzzyHits() {
+        var mention = boolSetting("odin", "Odin", "Dungeon", "Hints", "Terminal helper", true);
+        var fuzzy = boolSetting("odin", "Odin", "Dungeon", "Termxnal", "", true);
+        var direct = boolSetting("odin", "Odin", "Dungeon", "Puzzles > Solver", "Terminal", "", false);
+        var index = new FuzzySearchIndex(List.of(mention, fuzzy, direct));
+
+        assertEquals(direct, index.search(new FuzzySearchIndex.FilterOptions("terminal", null)).getFirst());
+    }
+
+    @Test
+    void acceptsCommonTyposAndAbbreviationsWithoutDroppingOtherTerms() {
+        var solver = boolSetting("odin", "Odin", "Dungeon", "Terminal Solver", "", false);
+        var index = new FuzzySearchIndex(List.of(solver));
+        for (String query : List.of("terimnal", "termnal", "termxnal", "terminall", "TS", "odin terimnal")) {
+            assertEquals(List.of(solver), index.search(new FuzzySearchIndex.FilterOptions(query, null)), query);
+        }
+        assertTrue(index.search(new FuzzySearchIndex.FilterOptions("terimnal garden", null)).isEmpty());
+    }
+
+    @Test
+    void keepsPunctuationInsideModFiltersAndRecognizesShortPlurals() {
+        var map = boolSetting("ping-offset-miner", "POM", "Dungeon", "Dungeon Map", "", true);
+        var other = boolSetting("ping", "Ping", "Offset Miner", "Maps", "", true);
+        var index = new FuzzySearchIndex(List.of(map, other));
+        assertEquals(List.of(map), index.search(new FuzzySearchIndex.FilterOptions("@ping-offset-miner maps", null)));
+        assertEquals(List.of(map), index.search(new FuzzySearchIndex.FilterOptions("@ping-offset-miner", null)));
+    }
+
+    @Test
+    void camelCaseModPrefixPreservesExactTitleRanking() {
+        var exact = boolSetting("skyhanni", "SkyHanni", "Dungeon", "Secrets > Display", "DungeonTimer", "", false);
+        var partial = boolSetting("skyhanni", "SkyHanni", "Dungeon", "Dungeon Timer Color", "", true);
+        var index = new FuzzySearchIndex(List.of(partial, exact));
+        for (String query : List.of("SkyHanni Dungeon Timer", "skyhanni DungeonTimer", "@sh dungeon timer")) {
+            assertEquals(exact, index.search(new FuzzySearchIndex.FilterOptions(query, null)).getFirst(), query);
+        }
+        assertTrue(FuzzySearchIndex.titleMatches("DungeonTimer", "dungeon timer"));
+    }
+
+    @Test
+    void camelCaseTitlesBeatShallowPartialMatches() {
+        var exact = boolSetting("odin", "Odin", "Dungeon", "Secrets > Display", "SecretWaypoints", "", true);
+        var partial = boolSetting("odin", "Odin", "Dungeon", "Secret Waypoints Color", "", true);
+        assertEquals(List.of(exact, partial), FuzzySearchIndex.filter(List.of(partial, exact),
+            new FuzzySearchIndex.FilterOptions("SecretWaypoints", null)));
+    }
+
+    @Test
+    void matchesTechnicalNamesAndPaths() {
+        var entry = boolSetting("odin", "Odin", "Dungeon", "SecretWaypoints", "", false);
+        var index = new FuzzySearchIndex(List.of(entry));
+        for (String query : List.of("secret_waypoints", "SecretWaypoints", "dungeon.secret-waypoints", "waypoints secret")) {
+            assertEquals(List.of(entry), index.search(new FuzzySearchIndex.FilterOptions(query, null)), query);
+        }
+    }
+
+    @Test
+    void modFilterIsExplicitAndRespectsScopeAndEnabledMods() {
+        var sh = boolSetting("skyhanni", "SkyHanni", "Garden", "Farm", "", false);
+        var other = boolSetting("odin", "Odin", "Garden", "SkyHanni Farm", "", false);
+        var index = new FuzzySearchIndex(List.of(sh, other));
+        assertEquals(List.of(sh), index.search(new FuzzySearchIndex.FilterOptions("@sh farm", null)));
+        assertEquals(List.of(sh), index.search(new FuzzySearchIndex.FilterOptions("farm @SkyHanni", null)));
+        assertTrue(index.search(new FuzzySearchIndex.FilterOptions("@sh", "odin")).isEmpty());
+        assertTrue(index.search(new FuzzySearchIndex.FilterOptions("@sh", null, id -> false, Set.of())).isEmpty());
+    }
+
+    @Test
+    void ranksShallowerResultsAndModuleTogglesBeforeIndividualSettings() {
+        var category = boolSetting("odin", "Odin", "Dungeon", "Overview", "", true);
+        var section = boolSetting("odin", "Odin", "Dungeon", "Puzzles", "Hints", "", true);
+        var module = boolSetting("odin", "Odin", "Dungeon", "Puzzles > Solver", "Solver (Module)", "", true);
+        var exact = boolSetting("odin", "Odin", "Dungeon", "Puzzles > Solver", "Dungeon", "", true);
+        var partial = boolSetting("odin", "Odin", "Dungeon", "Puzzles > Solver", "Dungeon Map", "", true);
+
+        var results = FuzzySearchIndex.filter(List.of(partial, exact, module, section, category),
+            new FuzzySearchIndex.FilterOptions("dungeon", null));
+
+        assertEquals(List.of(exact, category, section, module, partial), results);
     }
 
     @Test
