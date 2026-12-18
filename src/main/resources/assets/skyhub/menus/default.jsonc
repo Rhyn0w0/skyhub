@@ -268,6 +268,10 @@
         "skyhanni.fishing.thunder_spark",
         "skyhanni.fishing.sea_creature_tracker",
       ],
+      "Custom Alert Sounds": [
+        { "Sea Creatures": "feesh.alerts.custom_sea_creature_alert_sounds" },
+        { "Rare Drops": "feesh.alerts.custom_rare_drop_alert_sounds" },
+      ],
       "Trophy, Lava & Hotspots": [
         "skyhanni.fishing.trophy_fishing",
         "skyhanni.fishing.lava_replacement",
@@ -321,12 +325,15 @@
         "skyhanni.combat.damage_indicator.vampire_slayer",
         "skyblocker.slayer.vampire_slayer",
       ],
-      "Revenant, Tarantula & Sven": [
+      "Sven Packmaster (Wolf)": [
+        "skyhanni.slayer.wolf",
+        "skyblocker.slayer.wolf_slayer",
+      ],
+      "Revenant & Tarantula": [
         "skyhanni.slayer.zombie",
         "skyhanni.slayer.spider",
         "skyhanni.combat.damage_indicator.spider_slayer",
         "skyblocker.slayer.spider_slayer",
-        "skyblocker.slayer.wolf_slayer",
       ],
     },
   ],
