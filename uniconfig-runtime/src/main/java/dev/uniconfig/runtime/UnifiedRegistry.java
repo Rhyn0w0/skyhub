@@ -90,6 +90,7 @@ public final class UnifiedRegistry {
     public void refresh() {
         long start = System.currentTimeMillis();
         AdapterContext ctx = new AdapterContext(initializeMod);
+        UniConfig.collect(ctx);
 
         for (Registration registration : adapters) {
             try {
