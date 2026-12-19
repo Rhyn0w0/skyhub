@@ -340,8 +340,8 @@ public final class UnifiedHudCanvasScreen extends Screen {
                 g.fill(4, y, sidebar - 5, y + ROW - 1, w == selectedWidget ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_HOVER);
             }
             ConfigModule rowModule = linkedModuleFor(w);
-            boolean showCfgBtn = hover && rowModule != null && sidebar >= 148 && draggingWidget == null;
-            int textMaxW = showCfgBtn ? (sidebar - 54) : (sidebar - 22);
+            boolean showCfgBtn = hover && rowModule != null && sidebar >= 120 && draggingWidget == null;
+            int textMaxW = showCfgBtn ? (sidebar - 42) : (sidebar - 22);
             if (hover && !showCfgBtn && font.width(w.name()) > textMaxW && draggingWidget == null) {
                 g.setComponentTooltipForNextFrame(font, List.of(Component.literal(w.name())), mx, my);
             }
@@ -350,13 +350,15 @@ public final class UnifiedHudCanvasScreen extends Screen {
             String detail = w.modName() + (w.isEnabled() ? "" : "  ·  Off");
             g.text(font, SkyHubTheme.truncate(font, detail, textMaxW), 14, y + 14, SkyHubTheme.TEXT_MUTED, false);
             if (showCfgBtn) {
-                int cfgW = 28;
+                int cfgW = 16;
+                int cfgH = 16;
                 int cfgX = sidebar - 8 - cfgW;
-                int cfgY = y + 5;
-                boolean cfgHov = mx >= cfgX && mx <= cfgX + cfgW && my >= cfgY && my <= cfgY + 15;
-                SkyHubTheme.drawPill(g, font, cfgX, cfgY, cfgW, 15, "Cfg",
+                int cfgY = y + (ROW - cfgH) / 2;
+                boolean cfgHov = mx >= cfgX && mx <= cfgX + cfgW && my >= cfgY && my <= cfgY + cfgH;
+                SkyHubTheme.drawBox(g, cfgX, cfgY, cfgW, cfgH,
                     cfgHov ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.PANEL_BG,
-                    cfgHov ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.BORDER_SUBTLE,
+                    cfgHov ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.BORDER_SUBTLE);
+                SkyHubTheme.drawSettingsIcon(g, cfgX + cfgW / 2, cfgY + cfgH / 2,
                     cfgHov ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.ACCENT_CYAN);
                 if (cfgHov) {
                     g.setTooltipForNextFrame(font, Component.literal("Open module config: " + rowModule.title()), mx, my);
@@ -707,13 +709,14 @@ public final class UnifiedHudCanvasScreen extends Screen {
 
         ConfigModule linkedMod = linkedModuleFor(w);
         if (linkedMod != null) {
-            int cw = 48;
+            int cw = 20;
             int cx = right - cw;
             boolean cHov = openDropdown == OpenDropdown.NONE
                 && mouseX >= cx && mouseX <= cx + cw && mouseY >= by + 4 && mouseY <= by + 24;
-            SkyHubTheme.drawPill(g, font, cx, by + 4, cw, 20, "Config",
+            SkyHubTheme.drawBox(g, cx, by + 4, cw, 20,
                 cHov ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_BG,
-                cHov ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.BORDER_ACTIVE,
+                cHov ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.BORDER_ACTIVE);
+            SkyHubTheme.drawSettingsIcon(g, cx + cw / 2, by + 14,
                 cHov ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.ACCENT_CYAN);
             if (cHov) {
                 g.setTooltipForNextFrame(font, Component.literal("Open module config: " + linkedMod.title()), mouseX, mouseY);
@@ -850,11 +853,12 @@ public final class UnifiedHudCanvasScreen extends Screen {
                     HudWidget clickedWidget = widgetMatches.get(index);
                     ConfigModule rowModule = linkedModuleFor(clickedWidget);
                     int rowY = LIST_TOP + index * ROW - listScroll;
-                    if (button == 0 && rowModule != null && sidebar >= 148) {
-                        int cfgW = 28;
+                    if (button == 0 && rowModule != null && sidebar >= 120) {
+                        int cfgW = 16;
+                        int cfgH = 16;
                         int cfgX = sidebar - 8 - cfgW;
-                        int cfgY = rowY + 5;
-                        if (mx >= cfgX && mx <= cfgX + cfgW && my >= cfgY && my <= cfgY + 15) {
+                        int cfgY = rowY + (ROW - cfgH) / 2;
+                        if (mx >= cfgX && mx <= cfgX + cfgW && my >= cfgY && my <= cfgY + cfgH) {
                             openModuleConfig(rowModule);
                             return true;
                         }
@@ -876,7 +880,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             int right = bx + barW - 6;
             ConfigModule linkedMod = linkedModuleFor(selectedWidget);
             if (linkedMod != null) {
-                int cw = 48;
+                int cw = 20;
                 if (mx >= right - cw && mx <= right) {
                     openModuleConfig(linkedMod);
                     return true;

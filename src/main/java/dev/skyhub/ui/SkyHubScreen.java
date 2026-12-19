@@ -1022,7 +1022,6 @@ public final class SkyHubScreen extends Screen {
         int toggleW,
         int hudX,
         int hudW,
-        String hudLabel,
         int controlsLeft
     ) {
         boolean hasToggle() { return toggleW > 0; }
@@ -1037,7 +1036,6 @@ public final class SkyHubScreen extends Screen {
 
         int toggleX = 0, toggleW = 0;
         int hudX = 0, hudW = 0;
-        String hudLabel = "";
 
         ConfigModule mod = node.module();
         if (mod != null) {
@@ -1046,16 +1044,14 @@ public final class SkyHubScreen extends Screen {
                 toggleX = cursor - toggleW;
                 cursor = toggleX - 5;
             }
-            if (mod.hasHud() && w >= 140) {
-                int hudCount = mod.hudWidgets().size();
-                hudLabel = hudCount > 1 ? ("HUD (" + hudCount + ")") : "HUD";
-                hudW = Math.max(30, font.width(hudLabel) + 10);
+            if (mod.hasHud() && w >= 120) {
+                hudW = 18;
                 hudX = cursor - hudW;
                 cursor = hudX - 5;
             }
         }
 
-        return new ModuleHeaderControls(countLabel, countX, toggleX, toggleW, hudX, hudW, hudLabel, cursor);
+        return new ModuleHeaderControls(countLabel, countX, toggleX, toggleW, hudX, hudW, cursor);
     }
 
     private void renderSectionHeader(
@@ -1120,10 +1116,15 @@ public final class SkyHubScreen extends Screen {
         if (ctrls.hasHud() && mod != null) {
             boolean hudHov = hovered && mouseX >= ctrls.hudX() && mouseX <= ctrls.hudX() + ctrls.hudW()
                 && mouseY >= pillY && mouseY <= pillY + pillH;
-            SkyHubTheme.drawPill(
-                g, font, ctrls.hudX(), pillY, ctrls.hudW(), pillH, ctrls.hudLabel(),
+            SkyHubTheme.drawBox(
+                g, ctrls.hudX(), pillY, ctrls.hudW(), pillH,
                 hudHov ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.PANEL_BG,
-                hudHov ? SkyHubTheme.ACCENT_CYAN : 0xFF7C3AED,
+                hudHov ? SkyHubTheme.ACCENT_CYAN : 0xFF7C3AED
+            );
+            SkyHubTheme.drawPaintBrushIcon(
+                g,
+                ctrls.hudX() + ctrls.hudW() / 2,
+                pillY + pillH / 2,
                 hudHov ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.ACCENT_CYAN
             );
             if (hudHov) {

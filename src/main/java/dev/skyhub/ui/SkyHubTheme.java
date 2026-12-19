@@ -154,4 +154,46 @@ public final class SkyHubTheme {
         g.fill(ox + 8, oy + 1, ox + 9, oy + 4, color);
         g.fill(ox + 6, oy + 3, ox + 9, oy + 4, color);
     }
+
+    /**
+     * Draws a crisp 9x9 pixel-art gear/settings icon centered at (cx, cy).
+     */
+    public static void drawSettingsIcon(GuiGraphicsExtractor g, int cx, int cy, int color) {
+        int ox = cx - 4;
+        int oy = cy - 4;
+        // Cardinal teeth
+        g.fill(ox + 4, oy, ox + 5, oy + 2, color);
+        g.fill(ox + 4, oy + 7, ox + 5, oy + 9, color);
+        g.fill(ox, oy + 4, ox + 2, oy + 5, color);
+        g.fill(ox + 7, oy + 4, ox + 9, oy + 5, color);
+        // Diagonal teeth
+        g.fill(ox + 1, oy + 1, ox + 3, oy + 3, color);
+        g.fill(ox + 6, oy + 1, ox + 8, oy + 3, color);
+        g.fill(ox + 1, oy + 6, ox + 3, oy + 8, color);
+        g.fill(ox + 6, oy + 6, ox + 8, oy + 8, color);
+        // Ring body with 3x3 hollow center
+        g.fill(ox + 2, oy + 1, ox + 7, oy + 3, color);
+        g.fill(ox + 2, oy + 6, ox + 7, oy + 8, color);
+        g.fill(ox + 1, oy + 2, ox + 3, oy + 7, color);
+        g.fill(ox + 6, oy + 2, ox + 8, oy + 7, color);
+    }
+
+    /**
+     * Draws a crisp 9x9 pixel-art diagonal paintbrush icon centered at (cx, cy).
+     */
+    public static void drawPaintBrushIcon(GuiGraphicsExtractor g, int cx, int cy, int color) {
+        int ox = cx - 4;
+        int oy = cy - 4;
+        // Angled handle (top-right to center)
+        g.fill(ox + 7, oy, ox + 9, oy + 1, color);
+        g.fill(ox + 6, oy + 1, ox + 8, oy + 2, color);
+        g.fill(ox + 5, oy + 2, ox + 7, oy + 3, color);
+        g.fill(ox + 4, oy + 3, ox + 6, oy + 4, color);
+        g.fill(ox + 3, oy + 4, ox + 5, oy + 5, color);
+        // Flared bristle head (bottom-left)
+        g.fill(ox + 2, oy + 5, ox + 5, oy + 6, color);
+        g.fill(ox + 1, oy + 6, ox + 5, oy + 7, color);
+        g.fill(ox + 1, oy + 7, ox + 4, oy + 8, color);
+        g.fill(ox, oy + 8, ox + 2, oy + 9, color);
+    }
 }
