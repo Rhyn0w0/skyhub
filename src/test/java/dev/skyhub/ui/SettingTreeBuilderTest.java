@@ -188,4 +188,32 @@ class SettingTreeBuilderTest {
         assertTrue(expanded.contains(boss.key()));
         assertTrue(expanded.contains(simonNode.key()));
     }
+
+    @Test
+    void promotingModuleToggleOmitsDuplicateToggleRowAndKeepsSingleToggleModulesCompact() {
+        SettingEntry simonEnabled = setting("odin", "Odin", "Boss", "Simon Says", "Enabled");
+        SettingEntry simonColor = setting("odin", "Odin", "Boss", "Simon Says", "Color");
+        SettingEntry quickOnly = setting("odin", "Odin", "Boss", "Auto Ready", "Enabled");
+
+        var roots = SettingTreeBuilder.buildTree(List.of(simonEnabled, simonColor, quickOnly), List.of(), false, "Boss");
+        assertEquals(2, roots.size());
+
+        var rows = SettingTreeBuilder.flatten(roots, Set.of(), true, true);
+        // Simon Says card (expanded -> only Color child) + Auto Ready card (single toggle -> not expandable)
+        assertEquals(3, rows.size());
+
+        var simonRow = assertInstanceOf(SettingTreeBuilder.SectionHeaderRow.class, rows.get(0));
+        assertTrue(simonRow.isModule());
+        assertTrue(simonRow.hasExpandableSettings());
+        assertTrue(simonRow.expanded());
+        assertEquals(40, simonRow.height());
+
+        var colorRow = assertInstanceOf(SettingTreeBuilder.SettingItemRow.class, rows.get(1));
+        assertEquals(simonColor, colorRow.entry());
+
+        var autoReadyRow = assertInstanceOf(SettingTreeBuilder.SectionHeaderRow.class, rows.get(2));
+        assertTrue(autoReadyRow.isModule());
+        assertFalse(autoReadyRow.hasExpandableSettings());
+        assertFalse(autoReadyRow.expanded());
+    }
 }

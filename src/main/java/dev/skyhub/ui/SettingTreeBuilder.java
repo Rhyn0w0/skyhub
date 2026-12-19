@@ -65,6 +65,30 @@ public final class SettingTreeBuilder {
         public ConfigModule module() { return module; }
         public void setModule(ConfigModule module) { this.module = module; }
         public boolean isModule() { return module != null; }
+
+        /**
+         * Returns the settings that should appear inside an expanded module drawer
+         * when the module's primary toggle is promoted onto the module card header.
+         */
+        public List<SettingEntry> expandableEntries() {
+            if (module == null || !module.hasPrimaryToggle()) {
+                return entries;
+            }
+            SettingEntry primary = module.primaryToggle();
+            List<SettingEntry> out = new ArrayList<>(Math.max(0, entries.size() - 1));
+            for (SettingEntry e : entries) {
+                if (e != primary && !e.id().equals(primary.id())) {
+                    out.add(e);
+                }
+            }
+            return out;
+        }
+
+        public boolean hasExpandableBody() {
+            if (!isModule()) return true;
+            return !expandableEntries().isEmpty() || !children.isEmpty() || !notices.isEmpty();
+        }
+
         public boolean hideHeader() { return hideHeader; }
         public void setHideHeader(boolean hideHeader) { this.hideHeader = hideHeader; }
         public Map<String, SectionNode> children() { return children; }
@@ -113,8 +137,19 @@ public final class SettingTreeBuilder {
         boolean expanded,
         int depth
     ) implements VisibleRow {
+        public boolean isModule() {
+            return node.isModule();
+        }
+
+        public boolean hasExpandableSettings() {
+            return node.hasExpandableBody();
+        }
+
         @Override
         public int height() {
+            if (node.isModule()) {
+                return 40;
+            }
             return depth == 0 ? 30 : 26;
         }
     }
@@ -362,9 +397,23 @@ public final class SettingTreeBuilder {
         Set<String> expandedKeys,
         boolean forceExpandAll
     ) {
+        return flatten(roots, expandedKeys, forceExpandAll, false);
+    }
+
+    /**
+     * Flattens visible section headers, module cards, and setting rows respecting collapsed/expanded state.
+     * When {@code promoteModuleToggle} is true, a module's primary ON/OFF toggle is rendered directly
+     * on its module card and omitted from its expanded sub-settings drawer.
+     */
+    public static List<VisibleRow> flatten(
+        List<SectionNode> roots,
+        Set<String> expandedKeys,
+        boolean forceExpandAll,
+        boolean promoteModuleToggle
+    ) {
         List<VisibleRow> rows = new ArrayList<>();
         for (SectionNode root : roots) {
-            flattenNode(root, expandedKeys, forceExpandAll, rows);
+            flattenNode(root, expandedKeys, forceExpandAll, promoteModuleToggle, rows);
         }
         return rows;
     }
@@ -373,13 +422,15 @@ public final class SettingTreeBuilder {
         SectionNode node,
         Set<String> expandedKeys,
         boolean forceExpandAll,
+        boolean promoteModuleToggle,
         List<VisibleRow> out
     ) {
         int itemDepth;
         if (node.hideHeader()) {
             itemDepth = node.depth();
         } else {
-            boolean expanded = forceExpandAll || expandedKeys.contains(node.key());
+            boolean canExpand = !promoteModuleToggle || node.hasExpandableBody();
+            boolean expanded = canExpand && (forceExpandAll || expandedKeys.contains(node.key()));
             out.add(new SectionHeaderRow(node, expanded, node.depth()));
             if (!expanded) {
                 return;
@@ -395,21 +446,26 @@ public final class SettingTreeBuilder {
         }
 
         String parentTitle = node.hideHeader() ? "" : (node.title() != null ? node.title().trim() : "");
+        SettingEntry promotedToggle = (promoteModuleToggle && node.module() != null && node.module().hasPrimaryToggle())
+            ? node.module().primaryToggle()
+            : null;
 
         // When explicit interleaved order is recorded, emit consecutive setting runs & child sections in exact order
         if (!node.orderedItems.isEmpty()) {
             Map<String, Integer> siblingNameCounts = new LinkedHashMap<>(node.entries.size());
             for (SettingEntry e : node.entries) {
+                if (promotedToggle != null && (e == promotedToggle || e.id().equals(promotedToggle.id()))) continue;
                 siblingNameCounts.merge(e.name().trim().toLowerCase(Locale.ROOT), 1, Integer::sum);
             }
 
             List<SettingEntry> pendingRun = new ArrayList<>();
             for (Object item : node.orderedItems) {
                 if (item instanceof SettingEntry e) {
+                    if (promotedToggle != null && (e == promotedToggle || e.id().equals(promotedToggle.id()))) continue;
                     pendingRun.add(e);
                 } else if (item instanceof SectionNode child) {
                     flushSettingRun(pendingRun, parentTitle, siblingNameCounts, itemDepth, out);
-                    flattenNode(child, expandedKeys, forceExpandAll, out);
+                    flattenNode(child, expandedKeys, forceExpandAll, promoteModuleToggle, out);
                 }
             }
             flushSettingRun(pendingRun, parentTitle, siblingNameCounts, itemDepth, out);
@@ -417,7 +473,7 @@ public final class SettingTreeBuilder {
         }
 
         // Default mode: direct settings first as a grouped iPad-style inset card, then recursive child sections
-        List<SettingEntry> entries = node.entries();
+        List<SettingEntry> entries = promotedToggle != null ? node.expandableEntries() : node.entries();
         int count = entries.size();
         Map<String, Integer> siblingNameCounts = new LinkedHashMap<>(count);
         for (SettingEntry e : entries) {
@@ -426,7 +482,7 @@ public final class SettingTreeBuilder {
         flushSettingRun(new ArrayList<>(entries), parentTitle, siblingNameCounts, itemDepth, out);
 
         for (SectionNode child : node.children().values()) {
-            flattenNode(child, expandedKeys, forceExpandAll, out);
+            flattenNode(child, expandedKeys, forceExpandAll, promoteModuleToggle, out);
         }
     }
 
