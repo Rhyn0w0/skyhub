@@ -8,6 +8,7 @@ import dev.skyhub.registry.FuzzySearchIndex;
 import dev.skyhub.registry.HudSearchIndex;
 import dev.skyhub.registry.SearchQuery;
 import dev.skyhub.registry.SkyHubRegistry;
+import dev.uniconfig.api.ConfigModule;
 import dev.uniconfig.api.HudWidget;
 import dev.uniconfig.api.SettingEntry;
 import dev.uniconfig.api.SettingType;
@@ -50,7 +51,10 @@ public final class SkyHubScreen extends Screen {
     private int selectedResult;
     private List<HudWidget> matchedHuds = List.of();
     private SettingEntry locatedEntry;
+    private String locatedModuleId;
+    private ConfigModule pendingFocusModule;
     private Object tooltipTarget;
+    private String customTooltipText;
     private long tooltipSince;
 
     // Inline string editor state
@@ -111,6 +115,21 @@ public final class SkyHubScreen extends Screen {
         this.parent = parent;
     }
 
+    public static SkyHubScreen forModule(Screen parent, ConfigModule module) {
+        SkyHubScreen screen = new SkyHubScreen(parent);
+        screen.pendingFocusModule = module;
+        return screen;
+    }
+
+    public void focusModule(ConfigModule module) {
+        if (module == null) return;
+        if (searchBox == null) {
+            this.pendingFocusModule = module;
+            return;
+        }
+        applyFocusModule(module);
+    }
+
     @Override
     protected void init() {
         SkyHubRegistry.INSTANCE.ensureInitialized();
@@ -138,7 +157,11 @@ public final class SkyHubScreen extends Screen {
 
         int previousSelection = selectedResult;
         rebuildFilteredViews(prevQuery.isEmpty() && sectionRoots.isEmpty());
-        if (isSearching()) {
+        if (pendingFocusModule != null) {
+            ConfigModule target = pendingFocusModule;
+            pendingFocusModule = null;
+            applyFocusModule(target);
+        } else if (isSearching()) {
             setFocused(searchBox);
             selectedResult = Math.clamp(previousSelection, 0, Math.max(0, visibleRows.size() - 1));
             if (!visibleRows.isEmpty()) revealSelectedResult();
@@ -234,11 +257,16 @@ public final class SkyHubScreen extends Screen {
             scopedModId = null;
         }
 
-        // Collect all enabled-mod settings once
+        // Collect all enabled-mod settings & HUD widgets once
         List<SettingEntry> scopedSettings = new ArrayList<>();
         for (SettingEntry s : reg.settings()) {
             if (!cfg.isModEnabled(s.modId())) continue;
             scopedSettings.add(s);
+        }
+        List<HudWidget> scopedHuds = new ArrayList<>();
+        for (HudWidget w : reg.hudWidgets()) {
+            if (!cfg.isModEnabled(w.modId())) continue;
+            scopedHuds.add(w);
         }
         scopedTotalSettings = scopedSettings.size();
 
@@ -283,9 +311,12 @@ public final class SkyHubScreen extends Screen {
                     }
                 }
                 filteredSettings = chosen;
+                List<HudWidget> modHuds = scopedHuds.stream()
+                    .filter(w -> scopedModId.equals(w.modId()))
+                    .toList();
                 // Skip the redundant top-level category header when a single native category is selected
                 String redundantPrefix = allCats ? null : selectedScopedCategory;
-                sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, false, redundantPrefix);
+                sectionRoots = SettingTreeBuilder.buildTree(filteredSettings, modHuds, false, redundantPrefix);
             }
         } else {
             visibleScopedCategories = List.of();
@@ -294,7 +325,7 @@ public final class SkyHubScreen extends Screen {
                 : CustomMenuManager.defaultLayout();
             var layoutToUse = CustomMenuManager.applyOverrides(baseLayout, cfg.moduleOverrides());
             CustomMenuManager.EvaluationResult eval = CustomMenuManager.evaluateFull(
-                layoutToUse, scopedSettings, visibleMods, CustomMenuManager.isDebugLaunch()
+                layoutToUse, scopedSettings, visibleMods, scopedHuds, CustomMenuManager.isDebugLaunch()
             );
             hiddenSettingIds = eval.hiddenSettingIds();
             List<CustomMenuManager.EvaluatedSection> evaluated = eval.sections();
@@ -788,6 +819,7 @@ public final class SkyHubScreen extends Screen {
         SettingEntry hoveredForTooltip = null;
         SettingTreeBuilder.SectionNode hoveredHeaderForTooltip = null;
         SettingTreeBuilder.NoticeEntry hoveredNoticeForTooltip = null;
+        customTooltipText = null;
         int y = listY + 6 - (int) listScroll;
         int baseRowX = contentX + 6;
         int baseRowW = contentW - 16;
@@ -812,9 +844,13 @@ public final class SkyHubScreen extends Screen {
                     boolean hovered = mouseX >= rx && mouseX <= rx + rw
                         && mouseY >= y && mouseY < y + rowH - 2
                         && mouseY >= listY && mouseY < listY + listH;
-                    renderSectionHeader(g, hdr, rx, y, rw, rowH - 2, hovered);
-                    if (hovered && font.width(hdr.node().title()) > rw - 50) {
-                        hoveredHeaderForTooltip = hdr.node();
+                    renderSectionHeader(g, hdr, rx, y, rw, rowH - 2, hovered, mouseX, mouseY);
+                    if (hovered && customTooltipText == null) {
+                        ConfigModule mod = hdr.node().module();
+                        boolean hasDesc = mod != null && !mod.description().isBlank();
+                        if (hasDesc || font.width(hdr.node().title()) > rw - 50) {
+                            hoveredHeaderForTooltip = hdr.node();
+                        }
                     }
                 } else if (row instanceof SettingTreeBuilder.NoticeItemRow noticeRow) {
                     boolean hovered = mouseX >= rx && mouseX <= rx + rw
@@ -847,15 +883,31 @@ public final class SkyHubScreen extends Screen {
 
         SkyHubTheme.drawScrollThumb(g, panelX + panelW - 5, listY, listH, totalRowsHeight, listScroll);
 
-        Object target = hoveredHeaderForTooltip != null ? hoveredHeaderForTooltip
+        Object target = customTooltipText != null ? customTooltipText
+            : hoveredHeaderForTooltip != null ? hoveredHeaderForTooltip
             : hoveredForTooltip != null ? hoveredForTooltip : hoveredNoticeForTooltip;
         if (target != tooltipTarget) {
             tooltipTarget = target;
             tooltipSince = System.currentTimeMillis();
         }
-        if (editingStringEntry != null || modDropdownOpen || System.currentTimeMillis() - tooltipSince < 450) return;
+        if (editingStringEntry != null || modDropdownOpen) return;
+        if (customTooltipText != null) {
+            g.setTooltipForNextFrame(font, Component.literal(customTooltipText), mouseX, mouseY);
+            return;
+        }
+        if (System.currentTimeMillis() - tooltipSince < 450) return;
         if (hoveredHeaderForTooltip != null) {
-            g.setTooltipForNextFrame(font, Component.literal(hoveredHeaderForTooltip.title()), mouseX, mouseY);
+            ConfigModule mod = hoveredHeaderForTooltip.module();
+            if (mod != null && !mod.description().isBlank()) {
+                List<Component> lines = new ArrayList<>();
+                lines.add(Component.literal(hoveredHeaderForTooltip.title()));
+                for (var seq : font.split(Component.literal(mod.description()), 240)) {
+                    lines.add(Component.literal(extractSeq(seq)));
+                }
+                g.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
+            } else {
+                g.setTooltipForNextFrame(font, Component.literal(hoveredHeaderForTooltip.title()), mouseX, mouseY);
+            }
         } else if (hoveredNoticeForTooltip != null) {
             List<Component> lines = new ArrayList<>();
             lines.add(Component.literal(hoveredNoticeForTooltip.title()));
@@ -963,6 +1015,45 @@ public final class SkyHubScreen extends Screen {
         }
     }
 
+    private record ModuleHeaderControls(
+        String countLabel,
+        int countX,
+        int toggleX,
+        int toggleW,
+        int hudX,
+        int hudW,
+        int controlsLeft
+    ) {
+        boolean hasToggle() { return toggleW > 0; }
+        boolean hasHud() { return hudW > 0; }
+    }
+
+    private ModuleHeaderControls layoutModuleHeaderControls(SettingTreeBuilder.SectionNode node, int x, int w) {
+        String countLabel = String.valueOf(node.totalSettings());
+        int countW = font.width(countLabel);
+        int countX = x + w - countW - 9;
+        int cursor = countX - 6;
+
+        int toggleX = 0, toggleW = 0;
+        int hudX = 0, hudW = 0;
+
+        ConfigModule mod = node.module();
+        if (mod != null) {
+            if (mod.hasPrimaryToggle() && w >= 165) {
+                toggleW = 30;
+                toggleX = cursor - toggleW;
+                cursor = toggleX - 5;
+            }
+            if (mod.hasHud() && w >= 120) {
+                hudW = 18;
+                hudX = cursor - hudW;
+                cursor = hudX - 5;
+            }
+        }
+
+        return new ModuleHeaderControls(countLabel, countX, toggleX, toggleW, hudX, hudW, cursor);
+    }
+
     private void renderSectionHeader(
         GuiGraphicsExtractor g,
         SettingTreeBuilder.SectionHeaderRow hdr,
@@ -970,14 +1061,20 @@ public final class SkyHubScreen extends Screen {
         int y,
         int w,
         int h,
-        boolean hovered
+        boolean hovered,
+        int mouseX,
+        int mouseY
     ) {
         SettingTreeBuilder.SectionNode node = hdr.node();
+        ConfigModule mod = node.module();
         boolean isRoot = hdr.depth() == 0;
+        boolean located = mod != null && locatedModuleId != null && locatedModuleId.equals(mod.id());
 
         int bg = hovered ? SkyHubTheme.CARD_SELECTED : hdr.expanded() ? SkyHubTheme.CARD_HOVER : SkyHubTheme.CARD_BG;
         g.fill(x, y, x + w, y + h, bg);
-        if (hdr.expanded()) {
+        if (located) {
+            g.fill(x, y, x + 3, y + h, SkyHubTheme.ACCENT_CYAN);
+        } else if (hdr.expanded()) {
             g.fill(x, y, x + 2, y + h, node.modBadge() == null ? SkyHubTheme.ACCENT_CYAN : node.accentColor());
         }
 
@@ -993,26 +1090,66 @@ public final class SkyHubScreen extends Screen {
             textX += bw + 6;
         }
 
-        String countLabel = String.valueOf(node.totalSettings());
-        int countW = font.width(countLabel);
-        int countPillX = x + w - countW - 9;
-        g.text(font, countLabel, countPillX, y + (h - font.lineHeight) / 2 + 1, SkyHubTheme.TEXT_MUTED, false);
-        int maxTitleW = countPillX - textX - 8;
-        String renderedTitle = SkyHubTheme.truncate(font, node.title(), maxTitleW);
+        ModuleHeaderControls ctrls = layoutModuleHeaderControls(node, x, w);
         int textY = y + (h - font.lineHeight) / 2 + 1;
+        g.text(font, ctrls.countLabel(), ctrls.countX(), textY, SkyHubTheme.TEXT_MUTED, false);
+
+        int pillH = Math.min(16, h - 4);
+        int pillY = y + (h - pillH) / 2;
+
+        if (ctrls.hasToggle() && mod != null) {
+            boolean on = mod.isEnabled();
+            boolean togHov = hovered && mouseX >= ctrls.toggleX() && mouseX <= ctrls.toggleX() + ctrls.toggleW()
+                && mouseY >= pillY && mouseY <= pillY + pillH;
+            int track = on ? SkyHubTheme.ACCENT_GREEN_BG : SkyHubTheme.INPUT_BG;
+            int thumb = on ? SkyHubTheme.ACCENT_GREEN : SkyHubTheme.TEXT_MUTED;
+            SkyHubTheme.drawBox(g, ctrls.toggleX(), pillY, ctrls.toggleW(), pillH, track,
+                togHov ? SkyHubTheme.ACCENT_CYAN : (on ? SkyHubTheme.ACCENT_GREEN : SkyHubTheme.BORDER_SUBTLE));
+            int knobW = 9;
+            int knobX = on ? (ctrls.toggleX() + ctrls.toggleW() - knobW - 3) : (ctrls.toggleX() + 3);
+            g.fill(knobX, pillY + 3, knobX + knobW, pillY + pillH - 3, thumb);
+            if (togHov) {
+                customTooltipText = mod.primaryToggle().name() + ": " + (on ? "ON" : "OFF");
+            }
+        }
+
+        if (ctrls.hasHud() && mod != null) {
+            boolean hudHov = hovered && mouseX >= ctrls.hudX() && mouseX <= ctrls.hudX() + ctrls.hudW()
+                && mouseY >= pillY && mouseY <= pillY + pillH;
+            SkyHubTheme.drawBox(
+                g, ctrls.hudX(), pillY, ctrls.hudW(), pillH,
+                hudHov ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.PANEL_BG,
+                hudHov ? SkyHubTheme.ACCENT_CYAN : 0xFF7C3AED
+            );
+            SkyHubTheme.drawPaintBrushIcon(
+                g,
+                ctrls.hudX() + ctrls.hudW() / 2,
+                pillY + pillH / 2,
+                hudHov ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.ACCENT_CYAN
+            );
+            if (hudHov) {
+                int n = mod.hudWidgets().size();
+                customTooltipText = n == 1
+                    ? ("Edit HUD: " + mod.primaryHud().name())
+                    : ("Edit " + n + " linked HUD elements");
+            }
+        }
+
+        int maxTitleW = Math.max(24, ctrls.controlsLeft() - textX - 4);
+        String renderedTitle = SkyHubTheme.truncate(font, node.title(), maxTitleW);
         g.text(
             font,
             renderedTitle,
             textX,
             textY,
-            isRoot ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.TEXT_SECONDARY,
+            (isRoot || mod != null) ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.TEXT_SECONDARY,
             isRoot
         );
 
         // In Warnings view, surface the canonical module path right on the header for easy copy-paste
         if (isViewingWarningsSection() && node.modulePath() != null && !node.modulePath().isBlank()) {
             int pathX = textX + font.width(renderedTitle) + 8;
-            int availPathW = countPillX - pathX - 8;
+            int availPathW = ctrls.controlsLeft() - pathX - 6;
             if (availPathW > 48) {
                 g.text(
                     font,
@@ -1515,8 +1652,29 @@ public final class SkyHubScreen extends Screen {
                     if (row instanceof SettingTreeBuilder.SectionHeaderRow hdr) {
                         closeInlineStringEditor(true);
                         if (button != 0) return false;
+                        SettingTreeBuilder.SectionNode node = hdr.node();
+                        ConfigModule mod = node.module();
+                        if (mod != null) {
+                            int headerH = rowH - 2;
+                            int pillH = Math.min(16, headerH - 4);
+                            int hdrPillY = y + (headerH - pillH) / 2;
+                            ModuleHeaderControls ctrls = layoutModuleHeaderControls(node, rx, rw);
+                            if (ctrls.hasHud() && mx >= ctrls.hudX() && mx <= ctrls.hudX() + ctrls.hudW()
+                                && my >= hdrPillY && my <= hdrPillY + pillH) {
+                                openModuleHudEditor(mod);
+                                return true;
+                            }
+                            if (ctrls.hasToggle() && mx >= ctrls.toggleX() && mx <= ctrls.toggleX() + ctrls.toggleW()
+                                && my >= hdrPillY && my <= hdrPillY + pillH) {
+                                if (mod.toggleEnabled()) {
+                                    showToast(mod.title() + ": " + (mod.isEnabled() ? "ON" : "OFF")
+                                        + (mod.modName().isBlank() ? "" : " \u00B7 Saved to " + mod.modName()));
+                                }
+                                return true;
+                            }
+                        }
                         if (!isSearching()) {
-                            String key = hdr.node().key();
+                            String key = node.key();
                             if (!expandedSections.remove(key)) {
                                 expandedSections.add(key);
                             }
@@ -1557,6 +1715,76 @@ public final class SkyHubScreen extends Screen {
     private void openHudResult(HudWidget widget) {
         closeInlineStringEditor(true);
         minecraft.gui.setScreen(UnifiedHudCanvasScreen.forWidget(this, widget));
+    }
+
+    private void openModuleHudEditor(ConfigModule module) {
+        closeInlineStringEditor(true);
+        locatedModuleId = module.id();
+        minecraft.gui.setScreen(UnifiedHudCanvasScreen.forModule(this, module));
+    }
+
+    private void applyFocusModule(ConfigModule target) {
+        if (target == null) return;
+        closeInlineStringEditor(true);
+        if (isSearching()) {
+            searchBox.setValue("");
+        }
+        setFocused(null);
+        locatedEntry = null;
+        locatedModuleId = target.id();
+
+        // Try locating the module inside the active SkyHub custom/default layout first
+        scopedModId = null;
+        rebuildFilteredViews(false);
+
+        for (int i = 0; i < customSections.size(); i++) {
+            CustomMenuManager.EvaluatedSection sec = customSections.get(i);
+            Set<String> expanded = new HashSet<>();
+            SettingTreeBuilder.SectionNode matched = SettingTreeBuilder.expandPathToModule(sec.roots(), target, expanded);
+            if (matched != null) {
+                selectedCustomSectionId = sec.id();
+                sectionRoots = sec.roots();
+                filteredSettings = sec.entries();
+                expandedSections.clear();
+                expandedSections.addAll(expanded);
+                sidebarScroll = Math.max(0, (i + 1) * SIDEBAR_ROW_H + 10 - sidebarListH);
+                rebuildVisibleRows();
+                scrollToSectionNode(matched);
+                return;
+            }
+        }
+
+        // Fallback: scope directly to the owning mod and expand the module there
+        String fallbackModId = !target.modId().isBlank()
+            ? target.modId()
+            : (!target.settings().isEmpty() ? target.settings().getFirst().modId() : null);
+        if (fallbackModId != null && !fallbackModId.isBlank()) {
+            scopedModId = fallbackModId;
+            selectedScopedCategory = !target.settings().isEmpty()
+                ? target.settings().getFirst().category().trim()
+                : "All Settings";
+            rebuildFilteredViews(true);
+            SettingTreeBuilder.SectionNode matched = SettingTreeBuilder.expandPathToModule(sectionRoots, target, expandedSections);
+            rebuildVisibleRows();
+            if (matched != null) {
+                scrollToSectionNode(matched);
+            }
+        }
+    }
+
+    private void scrollToSectionNode(SettingTreeBuilder.SectionNode targetNode) {
+        int top = 6;
+        for (var row : visibleRows) {
+            if (row instanceof SettingTreeBuilder.SectionHeaderRow header && header.depth() == 0 && top > 6) top += 4;
+            if (row instanceof SettingTreeBuilder.SectionHeaderRow header && header.node() == targetNode) {
+                listScroll = Math.max(0, top - Math.max(12, listH / 5.0));
+                clampScrolls();
+                return;
+            }
+            top += row.height();
+            if (row instanceof SettingTreeBuilder.SettingItemRow item && item.lastInGroup()) top += 4;
+            else if (row instanceof SettingTreeBuilder.NoticeItemRow notice && notice.lastInGroup()) top += 4;
+        }
     }
 
     private void locateResult(SettingEntry entry) {

@@ -275,6 +275,10 @@ public final class OdinAdapter implements ModAdapter {
 
         Object module = Reflect.invoke(hudSetting, "getModule");
         String moduleName = module != null ? String.valueOf(Reflect.invoke(module, "getName")) : "Odin";
+        String catName = module != null ? extractCategoryName(Reflect.invoke(module, "getCategory")) : "Modules";
+        String modulePath = module != null
+            ? SettingEntry.computeModulePath(MOD_ID, mod.displayName(), catName, moduleName)
+            : "";
         String hudName = Reflect.stripFormatting(String.valueOf(Reflect.invoke(hudSetting, "getName")));
         String label = hudName.equalsIgnoreCase(moduleName) ? hudName : moduleName + " — " + hudName;
 
@@ -284,6 +288,7 @@ public final class OdinAdapter implements ModAdapter {
             .modName(mod.displayName())
             .name(label)
             .category(moduleName)
+            .modulePath(modulePath)
             .enabled(
                 () -> Boolean.TRUE.equals(Reflect.invoke(hud, "getEnabled")),
                 v -> Reflect.invoke(hud, "setEnabled", v)

@@ -2,6 +2,8 @@ package dev.skyhub.config;
 
 import dev.skyhub.ui.SettingTreeBuilder;
 import dev.uniconfig.api.AdapterHealth;
+import dev.uniconfig.api.ConfigModule;
+import dev.uniconfig.api.HudWidget;
 import dev.uniconfig.api.SettingAccess;
 import dev.uniconfig.api.SettingEntry;
 import dev.uniconfig.api.SettingType;
@@ -385,5 +387,110 @@ class CustomMenuManagerTest {
         assertEquals(1, prodRes.sections().size());
         assertEquals("Dungeons", prodRes.sections().get(0).title());
         assertFalse(prodRes.hasWarnings());
+    }
+
+    @Test
+    void parsesAndEvaluatesConfigurableModulesWithLinkedHudsAndBidirectionalLookup() {
+        String jsonc = """
+            {
+              "name": "Module Test",
+              "Dungeons": [
+                {
+                  "Dungeon Map": {
+                    "_description": "Combined dungeon map settings and overlay",
+                    "_color": "#38BDF8",
+                    "_settings": [
+                      "odin.dungeon.dungeon_map",
+                      "odin.dungeon.map_info"
+                    ],
+                    "_hud": "odin:hud:dungeon_map",
+                    "_toggle": "odin.dungeon.dungeon_map.dungeon_map_module"
+                  }
+                },
+                {
+                  "Score Overlay Only": {
+                    "_module": true,
+                    "_hud": "skyblocker:hud:score_hud"
+                  }
+                },
+                "odin.boss.simon_says"
+              ]
+            }
+            """;
+
+        CustomMenuLayout layout = CustomMenuManager.parseLenient(jsonc);
+        assertNotNull(layout);
+
+        SettingEntry mapToggle = setting("odin:map:toggle", "odin", "Odin", "Dungeon", "Dungeon Map", "Dungeon Map (Module)");
+        SettingEntry mapScale = setting("odin:map:scale", "odin", "Odin", "Dungeon", "Dungeon Map", "Show Boss");
+        SettingEntry mapInfo = setting("odin:info:en", "odin", "Odin", "Dungeon", "Map Info", "Show Score");
+        SettingEntry simonToggle = setting("odin:simon:en", "odin", "Odin", "Boss", "Simon Says", "Enabled");
+
+        HudWidget mapHud = HudWidget.builder()
+            .id("odin:hud:dungeon_map")
+            .modId("odin")
+            .modName("Odin")
+            .name("Dungeon Map")
+            .category("Dungeon Map")
+            .modulePath("odin.dungeon.dungeon_map")
+            .position(() -> 0, () -> 0, x -> {}, y -> {})
+            .build();
+        HudWidget scoreHud = HudWidget.builder()
+            .id("skyblocker:hud:score_hud")
+            .modId("skyblocker")
+            .modName("Skyblocker")
+            .name("Dungeon Score")
+            .category("HUD Widget")
+            .position(() -> 0, () -> 0, x -> {}, y -> {})
+            .build();
+        HudWidget simonHud = HudWidget.builder()
+            .id("odin:hud:simon_timer")
+            .modId("odin")
+            .modName("Odin")
+            .name("Simon Says — Timer")
+            .category("Simon Says")
+            .modulePath("odin.boss.simon_says")
+            .position(() -> 0, () -> 0, x -> {}, y -> {})
+            .build();
+
+        var res = CustomMenuManager.evaluateFull(
+            layout,
+            List.of(mapToggle, mapScale, mapInfo, simonToggle),
+            List.of(),
+            List.of(mapHud, scoreHud, simonHud),
+            false
+        );
+
+        assertEquals(1, res.sections().size());
+        var dungeons = res.sections().getFirst();
+        assertEquals(3, dungeons.roots().size());
+
+        // 1. Explicit cohesive module combining two module paths + explicit HUD + explicit toggle
+        var mapNode = dungeons.roots().get(0);
+        assertTrue(mapNode.isModule());
+        assertEquals("Dungeon Map", mapNode.title());
+        assertEquals(3, mapNode.totalSettings());
+        ConfigModule mapMod = mapNode.module();
+        assertEquals("Combined dungeon map settings and overlay", mapMod.description());
+        assertEquals(mapToggle, mapMod.primaryToggle());
+        assertEquals(List.of(mapHud), mapMod.hudWidgets());
+
+        // 2. HUD-only configurable module still appears with its linked HUD
+        var scoreNode = dungeons.roots().get(1);
+        assertTrue(scoreNode.isModule());
+        assertEquals("Score Overlay Only", scoreNode.title());
+        assertEquals(0, scoreNode.totalSettings());
+        assertEquals(List.of(scoreHud), scoreNode.module().hudWidgets());
+
+        // 3. Standard ModuleRef automatically synthesizes a cohesive module and links its HUD
+        var simonNode = dungeons.roots().get(2);
+        assertTrue(simonNode.isModule());
+        assertEquals(simonToggle, simonNode.module().primaryToggle());
+        assertEquals(List.of(simonHud), simonNode.module().hudWidgets());
+
+        // 4. Bidirectional lookup: HUD -> Module
+        assertEquals(mapMod, res.moduleForHud(mapHud));
+        assertEquals(scoreNode.module(), res.moduleForHud(scoreHud));
+        assertEquals(simonNode.module(), res.moduleForHud(simonHud));
     }
 }

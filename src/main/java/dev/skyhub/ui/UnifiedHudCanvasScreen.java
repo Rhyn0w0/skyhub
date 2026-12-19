@@ -6,6 +6,7 @@ import dev.skyhub.model.ModCatalog;
 import dev.skyhub.registry.FuzzySearchIndex;
 import dev.skyhub.registry.HudSearchIndex;
 import dev.skyhub.registry.SkyHubRegistry;
+import dev.uniconfig.api.ConfigModule;
 import dev.uniconfig.api.HudWidget;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -111,6 +112,8 @@ public final class UnifiedHudCanvasScreen extends Screen {
     private HudViewport view;
     private String widgetQuery = "";
     private HudWidget linkedWidget;
+    private ConfigModule linkedModule;
+    private Map<String, ConfigModule> modulesByHudId = Map.of();
     private HudSearchIndex widgetIndex;
     private List<HudWidget> widgetMatches = List.of();
     private int listScroll;
@@ -140,6 +143,35 @@ public final class UnifiedHudCanvasScreen extends Screen {
         screen.linkedWidget = widget;
         screen.selectedWidget = widget;
         return screen;
+    }
+
+    static UnifiedHudCanvasScreen forModule(Screen parent, ConfigModule module) {
+        String initialMod = (module.isCrossMod() || module.modId().isBlank()) ? null : module.modId();
+        var screen = new UnifiedHudCanvasScreen(parent, initialMod);
+        screen.linkedModule = module;
+        screen.widgetQuery = module.title();
+        screen.selectedWidget = module.primaryHud();
+        return screen;
+    }
+
+    private ConfigModule linkedModuleFor(HudWidget widget) {
+        if (widget == null) return null;
+        if (linkedModule != null && linkedModule.hudWidgets().stream().anyMatch(w -> w.id().equals(widget.id()))) {
+            return linkedModule;
+        }
+        return modulesByHudId.get(widget.id());
+    }
+
+    private void openModuleConfig(ConfigModule module) {
+        if (module == null) return;
+        openDropdown = OpenDropdown.NONE;
+        saveAllDirty();
+        if (returnScreen instanceof SkyHubScreen hub) {
+            hub.focusModule(module);
+            minecraft.gui.setScreen(hub);
+        } else {
+            minecraft.gui.setScreen(SkyHubScreen.forModule(returnScreen, module));
+        }
     }
 
     @Override
@@ -246,6 +278,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             .thenComparing(HudWidget::modName)
             .thenComparing(HudWidget::name, String.CASE_INSENSITIVE_ORDER));
         visibleWidgets = filtered;
+        modulesByHudId = SkyHubRegistry.modulesByHudId();
         widgetIndex = new HudSearchIndex(visibleWidgets);
         filterWidgetList();
 
@@ -268,7 +301,13 @@ public final class UnifiedHudCanvasScreen extends Screen {
     }
 
     private void filterWidgetList() {
-        if (linkedWidget != null) {
+        if (linkedModule != null) {
+            Set<String> allowedIds = new LinkedHashSet<>();
+            for (HudWidget w : linkedModule.hudWidgets()) {
+                allowedIds.add(w.id());
+            }
+            widgetMatches = visibleWidgets.stream().filter(w -> allowedIds.contains(w.id())).toList();
+        } else if (linkedWidget != null) {
             widgetMatches = visibleWidgets.contains(linkedWidget) ? List.of(linkedWidget) : List.of();
         } else {
             widgetMatches = widgetQuery.isBlank() ? visibleWidgets : widgetIndex.search(
@@ -277,7 +316,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         listScroll = 0;
         if (selectedWidget != null) {
             if (widgetMatches.contains(selectedWidget)) revealWidget(selectedWidget);
-            else selectedWidget = null;
+            else selectedWidget = widgetMatches.isEmpty() ? null : widgetMatches.getFirst();
         }
     }
 
@@ -300,13 +339,31 @@ public final class UnifiedHudCanvasScreen extends Screen {
             if (hover || w == selectedWidget) {
                 g.fill(4, y, sidebar - 5, y + ROW - 1, w == selectedWidget ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_HOVER);
             }
-            if (hover && font.width(w.name()) > sidebar - 22 && draggingWidget == null) {
+            ConfigModule rowModule = linkedModuleFor(w);
+            boolean showCfgBtn = hover && rowModule != null && sidebar >= 120 && draggingWidget == null;
+            int textMaxW = showCfgBtn ? (sidebar - 42) : (sidebar - 22);
+            if (hover && !showCfgBtn && font.width(w.name()) > textMaxW && draggingWidget == null) {
                 g.setComponentTooltipForNextFrame(font, List.of(Component.literal(w.name())), mx, my);
             }
             g.fill(7, y + 5, 9, y + ROW - 5, ModCatalog.accentColor(w.modId()));
-            g.text(font, SkyHubTheme.truncate(font, w.name(), sidebar - 22), 14, y + 3, SkyHubTheme.TEXT_PRIMARY, false);
+            g.text(font, SkyHubTheme.truncate(font, w.name(), textMaxW), 14, y + 3, SkyHubTheme.TEXT_PRIMARY, false);
             String detail = w.modName() + (w.isEnabled() ? "" : "  ·  Off");
-            g.text(font, SkyHubTheme.truncate(font, detail, sidebar - 22), 14, y + 14, SkyHubTheme.TEXT_MUTED, false);
+            g.text(font, SkyHubTheme.truncate(font, detail, textMaxW), 14, y + 14, SkyHubTheme.TEXT_MUTED, false);
+            if (showCfgBtn) {
+                int cfgW = 16;
+                int cfgH = 16;
+                int cfgX = sidebar - 8 - cfgW;
+                int cfgY = y + (ROW - cfgH) / 2;
+                boolean cfgHov = mx >= cfgX && mx <= cfgX + cfgW && my >= cfgY && my <= cfgY + cfgH;
+                SkyHubTheme.drawBox(g, cfgX, cfgY, cfgW, cfgH,
+                    cfgHov ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.PANEL_BG,
+                    cfgHov ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.BORDER_SUBTLE);
+                SkyHubTheme.drawSettingsIcon(g, cfgX + cfgW / 2, cfgY + cfgH / 2,
+                    cfgHov ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.ACCENT_CYAN);
+                if (cfgHov) {
+                    g.setTooltipForNextFrame(font, Component.literal("Open module config: " + rowModule.title()), mx, my);
+                }
+            }
         }
         g.disableScissor();
         SkyHubTheme.drawScrollThumb(g, sidebar - 3, LIST_TOP, listHeight(), widgetMatches.size() * ROW, listScroll);
@@ -650,6 +707,23 @@ public final class UnifiedHudCanvasScreen extends Screen {
         String position = String.format(Locale.ROOT, "X %d   Y %d    %.2fx", w.getX(), w.getY(), w.getScale());
         int right = bx + barW - 6;
 
+        ConfigModule linkedMod = linkedModuleFor(w);
+        if (linkedMod != null) {
+            int cw = 20;
+            int cx = right - cw;
+            boolean cHov = openDropdown == OpenDropdown.NONE
+                && mouseX >= cx && mouseX <= cx + cw && mouseY >= by + 4 && mouseY <= by + 24;
+            SkyHubTheme.drawBox(g, cx, by + 4, cw, 20,
+                cHov ? SkyHubTheme.CARD_SELECTED : SkyHubTheme.CARD_BG,
+                cHov ? SkyHubTheme.ACCENT_CYAN : SkyHubTheme.BORDER_ACTIVE);
+            SkyHubTheme.drawSettingsIcon(g, cx + cw / 2, by + 14,
+                cHov ? SkyHubTheme.TEXT_PRIMARY : SkyHubTheme.ACCENT_CYAN);
+            if (cHov) {
+                g.setTooltipForNextFrame(font, Component.literal("Open module config: " + linkedMod.title()), mouseX, mouseY);
+            }
+            right -= (cw + 4);
+        }
+
         if (w.canReset()) {
             int rw = 42;
             SkyHubTheme.drawPill(g, font, right - rw, by + 4, rw, 20, "Reset",
@@ -696,8 +770,9 @@ public final class UnifiedHudCanvasScreen extends Screen {
                 int y = dy + 3 - (int) dropdownScroll;
                 for (DropdownItem item : activeDropdownItems()) {
                     if (my >= y && my < y + DROPDOWN_ROW_H) {
-                        if (linkedWidget != null) {
+                        if (linkedWidget != null || linkedModule != null) {
                             linkedWidget = null;
+                            linkedModule = null;
                             widgetQuery = "";
                             selectedWidget = null;
                         }
@@ -768,13 +843,27 @@ public final class UnifiedHudCanvasScreen extends Screen {
                 searching = true;
                 if (mx >= sidebar - 24) {
                     linkedWidget = null;
+                    linkedModule = null;
                     widgetQuery = "";
                     filterWidgetList();
                 }
             } else {
                 int index = ((int) my - LIST_TOP + listScroll) / ROW;
-                if (index < widgetMatches.size()) {
-                    selectWidget(widgetMatches.get(index));
+                if (index >= 0 && index < widgetMatches.size()) {
+                    HudWidget clickedWidget = widgetMatches.get(index);
+                    ConfigModule rowModule = linkedModuleFor(clickedWidget);
+                    int rowY = LIST_TOP + index * ROW - listScroll;
+                    if (button == 0 && rowModule != null && sidebar >= 120) {
+                        int cfgW = 16;
+                        int cfgH = 16;
+                        int cfgX = sidebar - 8 - cfgW;
+                        int cfgY = rowY + (ROW - cfgH) / 2;
+                        if (mx >= cfgX && mx <= cfgX + cfgW && my >= cfgY && my <= cfgY + cfgH) {
+                            openModuleConfig(rowModule);
+                            return true;
+                        }
+                    }
+                    selectWidget(clickedWidget);
                     if (button == 0) {
                         draggingWidget = selectedWidget;
                         dragFromList = true;
@@ -789,6 +878,15 @@ public final class UnifiedHudCanvasScreen extends Screen {
             int barW = Math.min(620, width - 20);
             int bx = (width - barW) / 2;
             int right = bx + barW - 6;
+            ConfigModule linkedMod = linkedModuleFor(selectedWidget);
+            if (linkedMod != null) {
+                int cw = 20;
+                if (mx >= right - cw && mx <= right) {
+                    openModuleConfig(linkedMod);
+                    return true;
+                }
+                right -= (cw + 4);
+            }
             if (selectedWidget.canReset()) {
                 int rw = 42;
                 if (mx >= right - rw && mx <= right) {
@@ -963,8 +1061,9 @@ public final class UnifiedHudCanvasScreen extends Screen {
         expanded = false;
         searching = true;
         computeToolbarLayout();
-        if (linkedWidget != null) {
+        if (linkedWidget != null || linkedModule != null) {
             linkedWidget = null;
+            linkedModule = null;
             widgetQuery = "";
         }
         if (widgetQuery.length() < 60 && !Character.isISOControl(event.codepoint())) {
@@ -982,7 +1081,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             if (index < widgetMatches.size()) selectWidget(widgetMatches.get(index));
             return true;
         }
-        if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_ESCAPE && linkedWidget == null && !widgetQuery.isEmpty()) {
+        if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_ESCAPE && linkedWidget == null && linkedModule == null && !widgetQuery.isEmpty()) {
             widgetQuery = "";
             filterWidgetList();
             searching = false;
@@ -991,6 +1090,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_BACKSPACE) {
             if (!widgetQuery.isEmpty()) {
                 linkedWidget = null;
+                linkedModule = null;
                 searching = true;
                 widgetQuery = widgetQuery.substring(0, widgetQuery.offsetByCodePoints(widgetQuery.length(), -1));
                 filterWidgetList();

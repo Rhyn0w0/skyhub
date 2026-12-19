@@ -1,6 +1,8 @@
 package dev.skyhub.ui;
 
 import dev.skyhub.model.ModCatalog;
+import dev.skyhub.model.ModuleLinker;
+import dev.uniconfig.api.ConfigModule;
 import dev.uniconfig.api.HudWidget;
 import dev.uniconfig.api.SettingEntry;
 
@@ -36,6 +38,7 @@ public final class SettingTreeBuilder {
         private final int accentColor;
         private final String modBadge; // non-null if this section represents a mod
         private String modulePath;     // optional canonical module path for copy/warnings display
+        private ConfigModule module;   // non-null when this node represents a cohesive module
         private boolean hideHeader;    // true for top-level unwrapped inline setting runs
         private final Map<String, SectionNode> children = new LinkedHashMap<>();
         private final List<NoticeEntry> notices = new ArrayList<>();
@@ -59,6 +62,9 @@ public final class SettingTreeBuilder {
         public String modBadge() { return modBadge; }
         public String modulePath() { return modulePath; }
         public void setModulePath(String modulePath) { this.modulePath = modulePath; }
+        public ConfigModule module() { return module; }
+        public void setModule(ConfigModule module) { this.module = module; }
+        public boolean isModule() { return module != null; }
         public boolean hideHeader() { return hideHeader; }
         public void setHideHeader(boolean hideHeader) { this.hideHeader = hideHeader; }
         public Map<String, SectionNode> children() { return children; }
@@ -142,6 +148,47 @@ public final class SettingTreeBuilder {
         return false;
     }
 
+    public static SectionNode expandPathToModule(
+        Iterable<SectionNode> nodes,
+        ConfigModule target,
+        Set<String> expanded
+    ) {
+        if (nodes == null || target == null) return null;
+        for (SectionNode node : nodes) {
+            if (matchesModuleNode(node, target)) {
+                expanded.add(node.key());
+                return node;
+            }
+            SectionNode found = expandPathToModule(node.children().values(), target, expanded);
+            if (found != null) {
+                expanded.add(node.key());
+                return found;
+            }
+        }
+        return null;
+    }
+
+    public static boolean matchesModuleNode(SectionNode node, ConfigModule target) {
+        if (node == null || target == null) return false;
+        if (node.module() != null) {
+            ConfigModule m = node.module();
+            if (m.id().equals(target.id())) return true;
+            if (!target.modulePath().isBlank() && target.modulePath().equalsIgnoreCase(m.modulePath())) return true;
+        }
+        if (node.modulePath() != null && !target.modulePath().isBlank()
+            && node.modulePath().equalsIgnoreCase(target.modulePath())
+            && !node.entries().isEmpty()) {
+            return true;
+        }
+        if (!target.settings().isEmpty() && !node.entries().isEmpty()) {
+            String firstId = target.settings().getFirst().id();
+            for (SettingEntry e : node.entries()) {
+                if (e.id().equals(firstId)) return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Builds top-level SectionNodes recursively from filtered settings, preserving native insertion order.
      *
@@ -152,6 +199,15 @@ public final class SettingTreeBuilder {
      */
     public static List<SectionNode> buildTree(
         List<SettingEntry> settings,
+        boolean includeModRoot,
+        String redundantPrefix
+    ) {
+        return buildTree(settings, List.of(), includeModRoot, redundantPrefix);
+    }
+
+    public static List<SectionNode> buildTree(
+        List<SettingEntry> settings,
+        List<HudWidget> hudWidgets,
         boolean includeModRoot,
         String redundantPrefix
     ) {
@@ -200,10 +256,30 @@ public final class SettingTreeBuilder {
         List<SectionNode> rootList = new ArrayList<>(roots.values());
         for (SectionNode root : rootList) {
             computeTotals(root);
+            attachSynthesizedModules(root, hudWidgets);
         }
 
         // Preserve native insertion order from adapters / search results
         return rootList;
+    }
+
+    private static void attachSynthesizedModules(SectionNode node, List<HudWidget> hudWidgets) {
+        if (node.module() == null && !node.entries().isEmpty() && node.modulePath() != null && !node.modulePath().isBlank()) {
+            ConfigModule module = ModuleLinker.buildModule(
+                node.modulePath(),
+                node.title(),
+                "",
+                node.modulePath(),
+                node.entries(),
+                hudWidgets,
+                List.of(),
+                null
+            );
+            node.setModule(module);
+        }
+        for (SectionNode child : node.children().values()) {
+            attachSynthesizedModules(child, hudWidgets);
+        }
     }
 
     private static List<String> extractPathSegments(
