@@ -26,6 +26,7 @@ public final class ModCatalog {
         register("skyhanni", "SH", 0xFFF59E0B, 10, "sh", "shgui");
         register("skyblocker", "SB", 0xFF38BDF8, 20, "skyblocker config", "skyblocker hud");
         register("odin", "ODIN", 0xFFA855F7, 30, "odin", "odin hud");
+        register("dungeonsguide", "DG", 0xFFD946EF, 35, "dg", null);
         register("skyocean", "OCEAN", 0xFF06B6D4, 40, "skyocean", "meowdding overlays");
         register("customscoreboard", "CSB", 0xFF22C55E, 50, "cs", "meowdding overlays");
         register("feesh", "FEESH", 0xFF3B82F6, 60, "feesh", "feesh moveAllGuis");
