@@ -18,6 +18,7 @@ public final class HudWidget {
     private final String modName;
     private final String name;
     private final String category;
+    private final String modulePath;
     private final BooleanSupplier enabledGetter;
     private final Consumer<Boolean> enabledSetter;
     private final IntSupplier xGetter;
@@ -38,6 +39,7 @@ public final class HudWidget {
         this.modName = Objects.requireNonNull(b.modName, "modName");
         this.name = Objects.requireNonNull(b.name, "name");
         this.category = b.category != null ? b.category : "HUD";
+        this.modulePath = b.modulePath != null ? b.modulePath : "";
         this.enabledGetter = b.enabledGetter != null ? b.enabledGetter : () -> true;
         this.enabledSetter = b.enabledSetter;
         this.xGetter = Objects.requireNonNull(b.xGetter, "xGetter");
@@ -57,6 +59,8 @@ public final class HudWidget {
     public String modName() { return modName; }
     public String name() { return name; }
     public String category() { return category; }
+    /** Optional canonical module path linking this HUD widget to its owning module. */
+    public String modulePath() { return modulePath; }
     public boolean canToggle() { return enabledSetter != null; }
     public boolean canScale() { return scaleSetter != null; }
     public boolean canReset() { return resetHook != null; }
@@ -174,6 +178,7 @@ public final class HudWidget {
         private String modName;
         private String name;
         private String category = "HUD";
+        private String modulePath = "";
         private BooleanSupplier enabledGetter;
         private Consumer<Boolean> enabledSetter;
         private IntSupplier xGetter;
@@ -192,6 +197,7 @@ public final class HudWidget {
         public Builder modName(String modName) { this.modName = modName; return this; }
         public Builder name(String name) { this.name = name; return this; }
         public Builder category(String category) { this.category = category; return this; }
+        public Builder modulePath(String modulePath) { this.modulePath = modulePath; return this; }
         public Builder enabled(BooleanSupplier getter, Consumer<Boolean> setter) {
             this.enabledGetter = getter;
             this.enabledSetter = setter;

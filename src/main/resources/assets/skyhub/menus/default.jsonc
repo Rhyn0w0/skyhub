@@ -3,9 +3,11 @@
 // To customize, drop your own .json or .jsonc file into config/skyhub/menus/ and pick it in /skyhub settings.
 //
 // Syntax:
-//   "mod.category.module"                    -> collapsible card with default name + mod badge
+//   "mod.category.module"                    -> cohesive module card with default name, mod badge & auto-linked HUD
 //   "mod.category.module.*"                  -> unwrap settings directly inline (no card wrapper)
-//   { "Custom Name": "mod.category.module" } -> collapsible card with a custom label
+//   { "Custom Name": "mod.category.module" } -> cohesive module card with a custom label
+//   { "Custom Module": { "_settings": [...], "_hud": "...", "_toggle": "...", "_description": "..." } }
+//                                            -> configurable module combining settings + explicit HUD link(s)
 //   { "Subsection": [ ... ] }                -> collapsible subsection (rendered in exact order)
 //   "Hidden": [ "mod.category.module" ]      -> hide modules from SkyHub & default search
 {

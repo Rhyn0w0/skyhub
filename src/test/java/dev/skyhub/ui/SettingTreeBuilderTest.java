@@ -1,5 +1,7 @@
 package dev.skyhub.ui;
 
+import dev.uniconfig.api.ConfigModule;
+import dev.uniconfig.api.HudWidget;
 import dev.uniconfig.api.SettingAccess;
 import dev.uniconfig.api.SettingEntry;
 import dev.uniconfig.api.SettingType;
@@ -155,5 +157,35 @@ class SettingTreeBuilderTest {
             .map(r -> ((SettingTreeBuilder.SettingItemRow) r).displayTitle())
             .findFirst().orElseThrow();
         assertEquals("Enabled", nestedTitle);
+    }
+
+    @Test
+    void buildTreeAttachesSynthesizedModulesWithLinkedHudsAndExpandsToModule() {
+        SettingEntry enabled = setting("odin", "Odin", "Boss", "Simon Says", "Enabled");
+        SettingEntry color = setting("odin", "Odin", "Boss", "Simon Says", "Color");
+        HudWidget hud = HudWidget.builder()
+            .id("odin:hud:simon_says")
+            .modId("odin")
+            .modName("Odin")
+            .name("Simon Says — Timer")
+            .category("Simon Says")
+            .modulePath("odin.boss.simon_says")
+            .position(() -> 0, () -> 0, x -> {}, y -> {})
+            .build();
+
+        var roots = SettingTreeBuilder.buildTree(List.of(enabled, color), List.of(hud), false, null);
+        assertEquals(1, roots.size());
+        var boss = roots.getFirst();
+        var simonNode = boss.children().values().iterator().next();
+        assertTrue(simonNode.isModule());
+        ConfigModule mod = simonNode.module();
+        assertEquals(enabled, mod.primaryToggle());
+        assertEquals(List.of(hud), mod.hudWidgets());
+
+        var expanded = new HashSet<String>();
+        var found = SettingTreeBuilder.expandPathToModule(roots, mod, expanded);
+        assertSame(simonNode, found);
+        assertTrue(expanded.contains(boss.key()));
+        assertTrue(expanded.contains(simonNode.key()));
     }
 }
