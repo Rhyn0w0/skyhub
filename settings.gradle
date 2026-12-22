@@ -14,4 +14,4 @@ include 'uniconfig-api', 'uniconfig-runtime'
 
 include 'adapters:skyhanni', 'adapters:skyblocker', 'adapters:odin', 'adapters:stella',
         'adapters:sbo', 'adapters:resourceful', 'adapters:meowdding', 'adapters:midnightlib',
-        'adapters:example'
+        'adapters:oneconfig', 'adapters:example'

@@ -8,9 +8,12 @@ class SkyHubConfigTest {
 
     @Test
     void loadsBundledDefaultEnabledMods() {
-        assertEquals(26, SkyHubConfig.defaultEnabledMods().size());
+        assertEquals(29, SkyHubConfig.defaultEnabledMods().size());
         assertTrue(SkyHubConfig.defaultEnabledMods().contains("skyhanni"));
         assertTrue(SkyHubConfig.defaultEnabledMods().contains("skyblocker"));
+        assertTrue(SkyHubConfig.defaultEnabledMods().contains("chatting"));
+        assertTrue(SkyHubConfig.defaultEnabledMods().contains("chattweaks"));
+        assertTrue(SkyHubConfig.defaultEnabledMods().contains("iconographic"));
         assertTrue(SkyHubConfig.defaultEnabledMods().contains("firmament"));
         assertFalse(SkyHubConfig.defaultEnabledMods().contains("sodium"));
     }

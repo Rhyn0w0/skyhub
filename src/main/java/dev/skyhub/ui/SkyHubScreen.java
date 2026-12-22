@@ -21,7 +21,7 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -1813,16 +1813,16 @@ public final class SkyHubScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
-        if (modDropdownOpen && key == GLFW.GLFW_KEY_ESCAPE) {
+        if (modDropdownOpen && key == InputConstants.KEY_ESCAPE) {
             modDropdownOpen = false;
             return true;
         }
         if (inlineStringBox != null && inlineStringBox.isFocused()) {
-            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+            if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
                 closeInlineStringEditor(true);
                 return true;
             }
-            if (key == GLFW.GLFW_KEY_ESCAPE) {
+            if (key == InputConstants.KEY_ESCAPE) {
                 closeInlineStringEditor(false);
                 return true;
             }
@@ -1830,12 +1830,12 @@ public final class SkyHubScreen extends Screen {
         }
 
         if (!modDropdownOpen && isSearching() && !visibleRows.isEmpty()) {
-            if (key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_UP) {
-                selectedResult = Math.clamp(selectedResult + (key == GLFW.GLFW_KEY_DOWN ? 1 : -1), 0, visibleRows.size() - 1);
+            if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_UP) {
+                selectedResult = Math.clamp(selectedResult + (key == InputConstants.KEY_DOWN ? 1 : -1), 0, visibleRows.size() - 1);
                 revealSelectedResult();
                 return true;
             }
-            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+            if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
                 var row = visibleRows.get(selectedResult);
                 if (row instanceof SettingTreeBuilder.SettingItemRow item) locateResult(item.entry());
                 if (row instanceof SettingTreeBuilder.NoticeItemRow hud && hud.widget() != null) openHudResult(hud.widget());
@@ -1843,16 +1843,16 @@ public final class SkyHubScreen extends Screen {
             }
         }
 
-        if (key == GLFW.GLFW_KEY_ESCAPE && isSearching()) {
+        if (key == InputConstants.KEY_ESCAPE && isSearching()) {
             searchBox.setValue("");
             return true;
         }
-        if (key == GLFW.GLFW_KEY_TAB) {
+        if (key == InputConstants.KEY_TAB) {
             modDropdownOpen = false;
             openHudEditor();
             return true;
         }
-        if (key == GLFW.GLFW_KEY_F && (event.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0) {
+        if (key == InputConstants.KEY_F && (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0) {
             setFocused(searchBox);
             searchBox.moveCursorToEnd(false);
             searchBox.setHighlightPos(0);
