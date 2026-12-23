@@ -22,6 +22,7 @@ class AdapterPackagingTest {
             var descriptor = host.getInputStream(host.getEntry("fabric.mod.json")).readAllBytes();
             var metadata = JsonParser.parseString(new String(descriptor, StandardCharsets.UTF_8)).getAsJsonObject();
             assertEquals("skyhub_adapter_api_v1", metadata.getAsJsonArray("provides").get(0).getAsString());
+            assertTrue(metadata.getAsJsonArray("provides").contains(new com.google.gson.JsonPrimitive("skyhub_native_config_v1")));
             for (var jar : metadata.getAsJsonArray("jars")) {
                 String file = jar.getAsJsonObject().get("file").getAsString();
                 if (!file.startsWith("META-INF/jars/skyhub-adapter-")) continue;
@@ -53,7 +54,8 @@ class AdapterPackagingTest {
             }
         }
         assertEquals(Set.of("skyhub_adapter_skyhanni", "skyhub_adapter_skyblocker", "skyhub_adapter_odin",
-            "skyhub_adapter_sbo", "skyhub_adapter_stella", "skyhub_adapter_resourceful",
-            "skyhub_adapter_meowdding", "skyhub_adapter_midnightlib", "skyhub_adapter_oneconfig"), ids);
+            "skyhub_adapter_sbo", "skyhub_adapter_stella", "skyhub_adapter_dungeonsguide",
+            "skyhub_adapter_resourceful", "skyhub_adapter_meowdding", "skyhub_adapter_midnightlib",
+            "skyhub_adapter_oneconfig"), ids);
     }
 }

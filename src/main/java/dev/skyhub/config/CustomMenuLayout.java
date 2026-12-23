@@ -32,13 +32,27 @@ public final class CustomMenuLayout {
         public List<ExplicitItem> items = new ArrayList<>();
     }
 
-    public sealed interface ExplicitItem permits ModuleRef, SubsectionRef {}
+    public sealed interface ExplicitItem permits ModuleRef, SubsectionRef, ModuleDef {}
 
     /** Reference to a module/category/setting path with an optional custom display label. */
     public record ModuleRef(String path, String customLabel) implements ExplicitItem {}
 
     /** Nested collapsible subsection inside a section. */
     public record SubsectionRef(ExplicitSection section) implements ExplicitItem {}
+
+    /**
+     * Explicit cohesive module definition combining one or more setting/module paths,
+     * optional description, primary toggle, and linked HUD widget selectors.
+     */
+    public record ModuleDef(
+        String id,
+        String title,
+        String description,
+        String color,
+        List<String> settings,
+        List<String> huds,
+        String togglePath
+    ) implements ExplicitItem {}
 
     public static int parseColor(String hex, int fallback) {
         if (hex == null || hex.isBlank()) return fallback;
