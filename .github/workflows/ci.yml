@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 jobs:
@@ -64,19 +64,44 @@ jobs:
 
       - name: Upload built JAR artifact
         id: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.meta.outputs.artifact_name }}
-          path: |
-            build/libs/skyhub-*.jar
-            !build/libs/*-sources.jar
+          path: build/libs/${{ steps.meta.outputs.jar_name }}
+          archive: false
+          if-no-files-found: error
           retention-days: 14
+
+      - name: Publish PR build artifact
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          JAR_NAME: ${{ steps.meta.outputs.jar_name }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          cat <<EOF > build-artifact.md
+          ### SkyHub Test Build (PR #${PR_NUMBER})
+
+          - **Download JAR:** [\`${JAR_NAME}\`](${ARTIFACT_URL})
+          - **Commit:** \`${SHORT_SHA}\`
+          - **Run:** [#${RUN_NUM}](${RUN_URL}) *(retained for 14 days)*
+          EOF
+          gh extension install github/gh-pr-artifact
+          gh pr-artifact publish "$PR_URL" \
+            --name "skyhub-build" \
+            --body-file build-artifact.md \
+            --commit "$HEAD_SHA"
 
       - name: Post PR build comment
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7
         env:
-          ARTIFACT_NAME: ${{ steps.meta.outputs.artifact_name }}
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
           JAR_NAME: ${{ steps.meta.outputs.jar_name }}
           SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
@@ -84,14 +109,13 @@ jobs:
         with:
           script: |
             const marker = '<!-- skyhub-pr-build -->';
-            const { ARTIFACT_NAME, ARTIFACT_URL, JAR_NAME, SHORT_SHA, PR_NUMBER } = process.env;
+            const { ARTIFACT_URL, JAR_NAME, SHORT_SHA, PR_NUMBER } = process.env;
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const body = [
               marker,
               `### SkyHub Test Build (PR #${PR_NUMBER})`,
               '',
-              `- **Download:** [\`${ARTIFACT_NAME}.zip\`](${ARTIFACT_URL})`,
-              `- **JAR:** \`${JAR_NAME}\``,
+              `- **Download JAR:** [\`${JAR_NAME}\`](${ARTIFACT_URL})`,
               `- **Commit:** \`${SHORT_SHA}\``,
               `- **Run:** [#${context.runNumber}](${runUrl}) *(artifact retained for 14 days)*`,
             ].join('\n');
