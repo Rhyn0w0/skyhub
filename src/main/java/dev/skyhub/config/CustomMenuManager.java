@@ -8,9 +8,12 @@ import com.google.gson.stream.JsonReader;
 import dev.skyhub.SkyHubClient;
 import dev.skyhub.model.FeatureCategory;
 import dev.skyhub.model.ModCatalog;
+import dev.skyhub.model.ModuleLinker;
 import dev.skyhub.ui.SettingTreeBuilder;
 import dev.skyhub.ui.SkyHubTheme;
 import dev.uniconfig.api.AdapterHealth;
+import dev.uniconfig.api.ConfigModule;
+import dev.uniconfig.api.HudWidget;
 import dev.uniconfig.api.SettingEntry;
 import dev.uniconfig.runtime.ModEntry;
 import net.fabricmc.loader.api.FabricLoader;
@@ -97,13 +100,29 @@ public final class CustomMenuManager {
         Set<String> hiddenSettingIds,
         List<String> unplacedModulePaths,
         List<String> stalePaths,
-        int adapterIssueCount
+        int adapterIssueCount,
+        List<ConfigModule> modules,
+        Map<String, ConfigModule> modulesByHudId
     ) {
+        public EvaluationResult(
+            List<EvaluatedSection> sections,
+            Set<String> hiddenSettingIds,
+            List<String> unplacedModulePaths,
+            List<String> stalePaths,
+            int adapterIssueCount
+        ) {
+            this(sections, hiddenSettingIds, unplacedModulePaths, stalePaths, adapterIssueCount, List.of(), Map.of());
+        }
+
         public static final EvaluationResult EMPTY =
-            new EvaluationResult(List.of(), Set.of(), List.of(), List.of(), 0);
+            new EvaluationResult(List.of(), Set.of(), List.of(), List.of(), 0, List.of(), Map.of());
 
         public boolean hasWarnings() {
             return sections.stream().anyMatch(EvaluatedSection::isWarnings);
+        }
+
+        public ConfigModule moduleForHud(HudWidget widget) {
+            return widget == null ? null : modulesByHudId.get(widget.id());
         }
     }
 
@@ -385,12 +404,78 @@ public final class CustomMenuManager {
                 }
             } else if (key.equalsIgnoreCase("_items")) {
                 parseSectionBody(target, val);
+            } else if (val.isJsonObject() && isModuleDefObject(val.getAsJsonObject())) {
+                target.items.add(parseModuleDef(key, val.getAsJsonObject()));
             } else if (val.isJsonArray() || val.isJsonObject()) {
                 List<String> subSegments = splitSectionKey(key);
                 if (!subSegments.isEmpty()) {
                     CustomMenuLayout.ExplicitSection child = resolveSubsectionChain(target, subSegments);
                     parseSectionBody(child, val);
                 }
+            }
+        }
+    }
+
+    private static boolean isModuleDefObject(JsonObject obj) {
+        if (obj.has("_module") && obj.get("_module").isJsonPrimitive()) {
+            try {
+                if (obj.get("_module").getAsBoolean()) return true;
+            } catch (Exception ignored) {
+            }
+        }
+        return obj.has("_settings") || obj.has("_hud") || obj.has("_huds")
+            || obj.has("_toggle") || obj.has("_description");
+    }
+
+    private static CustomMenuLayout.ModuleDef parseModuleDef(String title, JsonObject obj) {
+        String id = SettingEntry.slugifySegment(title);
+        if (obj.has("_id") && obj.get("_id").isJsonPrimitive()) {
+            String customId = obj.get("_id").getAsString().trim();
+            if (!customId.isEmpty()) id = customId;
+        }
+        if (id.isEmpty()) {
+            id = "module_" + Integer.toHexString(title.hashCode());
+        }
+        String description = (obj.has("_description") && obj.get("_description").isJsonPrimitive())
+            ? obj.get("_description").getAsString().trim()
+            : "";
+        String color = (obj.has("_color") && obj.get("_color").isJsonPrimitive())
+            ? obj.get("_color").getAsString().trim()
+            : "";
+        String togglePath = (obj.has("_toggle") && obj.get("_toggle").isJsonPrimitive())
+            ? obj.get("_toggle").getAsString().trim()
+            : "";
+
+        List<String> settings = new ArrayList<>();
+        if (obj.has("_settings")) {
+            collectStringList(obj.get("_settings"), settings);
+        }
+        if (obj.has("_items")) {
+            collectStringList(obj.get("_items"), settings);
+        }
+
+        List<String> huds = new ArrayList<>();
+        if (obj.has("_hud")) {
+            collectStringList(obj.get("_hud"), huds);
+        }
+        if (obj.has("_huds")) {
+            collectStringList(obj.get("_huds"), huds);
+        }
+
+        return new CustomMenuLayout.ModuleDef(
+            id, title, description, color,
+            List.copyOf(settings), List.copyOf(huds), togglePath
+        );
+    }
+
+    private static void collectStringList(JsonElement val, List<String> out) {
+        if (val == null || val.isJsonNull()) return;
+        if (val.isJsonPrimitive()) {
+            String s = val.getAsString().trim();
+            if (!s.isEmpty()) out.add(s);
+        } else if (val.isJsonArray()) {
+            for (JsonElement el : val.getAsJsonArray()) {
+                collectStringList(el, out);
             }
         }
     }
@@ -626,9 +711,30 @@ public final class CustomMenuManager {
         sec.items.removeIf(item ->
             item instanceof CustomMenuLayout.ModuleRef ref && refCoveredByOverride(ref.path(), overridePath)
         );
-        for (CustomMenuLayout.ExplicitItem item : sec.items) {
+        for (int i = 0; i < sec.items.size(); i++) {
+            CustomMenuLayout.ExplicitItem item = sec.items.get(i);
             if (item instanceof CustomMenuLayout.SubsectionRef sub) {
                 removeCoveredRefs(sub.section(), overridePath);
+            } else if (item instanceof CustomMenuLayout.ModuleDef def && !def.settings().isEmpty()) {
+                List<String> remaining = new ArrayList<>();
+                boolean changed = false;
+                for (String p : def.settings()) {
+                    if (refCoveredByOverride(p, overridePath)) {
+                        changed = true;
+                    } else {
+                        remaining.add(p);
+                    }
+                }
+                if (changed) {
+                    if (remaining.isEmpty() && def.huds().isEmpty()) {
+                        sec.items.remove(i--);
+                    } else {
+                        sec.items.set(i, new CustomMenuLayout.ModuleDef(
+                            def.id(), def.title(), def.description(), def.color(),
+                            List.copyOf(remaining), def.huds(), def.togglePath()
+                        ));
+                    }
+                }
             }
         }
     }
@@ -680,6 +786,11 @@ public final class CustomMenuManager {
                     copy.items.add(new CustomMenuLayout.ModuleRef(ref.path(), ref.customLabel()));
                 } else if (item instanceof CustomMenuLayout.SubsectionRef sub) {
                     copy.items.add(new CustomMenuLayout.SubsectionRef(copySection(sub.section())));
+                } else if (item instanceof CustomMenuLayout.ModuleDef def) {
+                    copy.items.add(new CustomMenuLayout.ModuleDef(
+                        def.id(), def.title(), def.description(), def.color(),
+                        List.copyOf(def.settings()), List.copyOf(def.huds()), def.togglePath()
+                    ));
                 }
             }
         }
@@ -726,16 +837,28 @@ public final class CustomMenuManager {
         List<ModEntry> scopedMods,
         boolean includeDev
     ) {
+        return evaluateFull(layout, scopedSettings, scopedMods, List.of(), includeDev);
+    }
+
+    public static EvaluationResult evaluateFull(
+        CustomMenuLayout layout,
+        List<SettingEntry> scopedSettings,
+        List<ModEntry> scopedMods,
+        List<HudWidget> scopedHuds,
+        boolean includeDev
+    ) {
         if (layout == null || !layout.hasContent()) {
             return EvaluationResult.EMPTY;
         }
         List<SettingEntry> safeSettings = scopedSettings != null ? scopedSettings : List.of();
         List<ModEntry> safeMods = scopedMods != null ? scopedMods : List.of();
+        List<HudWidget> safeHuds = scopedHuds != null ? scopedHuds : List.of();
 
         List<CompiledModuleRule> moduleRules = new ArrayList<>();
         Map<CustomMenuLayout.ModuleRef, CompiledModuleRule> ruleByRef = new IdentityHashMap<>();
+        Map<CustomMenuLayout.ModuleDef, List<CompiledModuleRule>> rulesByDef = new IdentityHashMap<>();
         for (CustomMenuLayout.ExplicitSection sec : layout.explicitSections) {
-            collectModuleRules(sec, sec.title, moduleRules, ruleByRef);
+            collectModuleRules(sec, sec.title, moduleRules, ruleByRef, rulesByDef);
         }
 
         List<CompiledHiddenRule> hiddenRules = new ArrayList<>();
@@ -791,6 +914,7 @@ public final class CustomMenuManager {
 
         // Build evaluated sidebar sections in declared order
         List<EvaluatedSection> sections = new ArrayList<>(layout.explicitSections.size() + 1);
+        List<ConfigModule> evaluatedModules = new ArrayList<>();
         int devSectionIdx = -1;
         for (int i = 0; i < layout.explicitSections.size(); i++) {
             CustomMenuLayout.ExplicitSection sec = layout.explicitSections.get(i);
@@ -803,7 +927,9 @@ public final class CustomMenuManager {
             int accent = resolveExplicitSectionColor(sec, i);
 
             List<SettingEntry> sectionEntries = new ArrayList<>();
-            List<SettingTreeBuilder.SectionNode> roots = buildExplicitRootNodes(sec, ruleByRef, accent, sectionEntries);
+            List<SettingTreeBuilder.SectionNode> roots = buildExplicitRootNodes(
+                sec, ruleByRef, rulesByDef, safeHuds, accent, sectionEntries, evaluatedModules
+            );
             for (SettingTreeBuilder.SectionNode root : roots) {
                 recomputeTotal(root);
             }
@@ -913,6 +1039,11 @@ public final class CustomMenuManager {
                     );
                     modNode.setModulePath(me.getKey());
                     modNode.entries().addAll(entries);
+                    ConfigModule unplacedMod = ModuleLinker.buildModule(
+                        me.getKey(), modNode.title(), "", me.getKey(), entries, safeHuds, List.of(), null
+                    );
+                    modNode.setModule(unplacedMod);
+                    evaluatedModules.add(unplacedMod);
                     recomputeTotal(modNode);
                     unplacedRoot.children().put(modNode.key(), modNode);
                 }
@@ -973,7 +1104,9 @@ public final class CustomMenuManager {
             Set.copyOf(hiddenSettingIds),
             unplacedModulePaths,
             List.copyOf(stalePaths),
-            adapterNotices.size()
+            adapterNotices.size(),
+            List.copyOf(evaluatedModules),
+            ModuleLinker.indexByHudId(evaluatedModules)
         );
     }
 
@@ -988,9 +1121,13 @@ public final class CustomMenuManager {
         final List<SettingEntry> matchedEntries = new ArrayList<>();
 
         CompiledModuleRule(CustomMenuLayout.ModuleRef ref, String location) {
+            this(ref, ref.path(), location);
+        }
+
+        CompiledModuleRule(CustomMenuLayout.ModuleRef ref, String rawPattern, String location) {
             this.ref = ref;
             this.location = location;
-            this.normalizedPattern = ref.path().trim();
+            this.normalizedPattern = rawPattern.trim();
             this.hasWildcard = this.normalizedPattern.contains("*");
             this.unwrapInline = isUnwrapWildcard(this.normalizedPattern);
             this.normalizedSegments = normalizePathSegments(
@@ -1028,7 +1165,8 @@ public final class CustomMenuManager {
         CustomMenuLayout.ExplicitSection sec,
         String location,
         List<CompiledModuleRule> out,
-        Map<CustomMenuLayout.ModuleRef, CompiledModuleRule> byRef
+        Map<CustomMenuLayout.ModuleRef, CompiledModuleRule> byRef,
+        Map<CustomMenuLayout.ModuleDef, List<CompiledModuleRule>> byDef
     ) {
         if (sec == null || sec.items == null) return;
         for (CustomMenuLayout.ExplicitItem item : sec.items) {
@@ -1036,8 +1174,18 @@ public final class CustomMenuManager {
                 CompiledModuleRule compiled = new CompiledModuleRule(ref, location);
                 out.add(compiled);
                 byRef.put(ref, compiled);
+            } else if (item instanceof CustomMenuLayout.ModuleDef def) {
+                List<CompiledModuleRule> defRules = new ArrayList<>(def.settings().size());
+                String defLocation = location + " \u203A " + def.title();
+                for (String path : def.settings()) {
+                    if (path == null || path.isBlank()) continue;
+                    CompiledModuleRule compiled = new CompiledModuleRule(null, path, defLocation);
+                    out.add(compiled);
+                    defRules.add(compiled);
+                }
+                byDef.put(def, defRules);
             } else if (item instanceof CustomMenuLayout.SubsectionRef sub) {
-                collectModuleRules(sub.section(), location + " \u203A " + sub.section().title, out, byRef);
+                collectModuleRules(sub.section(), location + " \u203A " + sub.section().title, out, byRef, byDef);
             }
         }
     }
@@ -1045,8 +1193,11 @@ public final class CustomMenuManager {
     private static List<SettingTreeBuilder.SectionNode> buildExplicitRootNodes(
         CustomMenuLayout.ExplicitSection topSec,
         Map<CustomMenuLayout.ModuleRef, CompiledModuleRule> ruleByRef,
+        Map<CustomMenuLayout.ModuleDef, List<CompiledModuleRule>> rulesByDef,
+        List<HudWidget> scopedHuds,
         int fallbackAccent,
-        List<SettingEntry> sectionEntriesOut
+        List<SettingEntry> sectionEntriesOut,
+        List<ConfigModule> modulesOut
     ) {
         List<SettingTreeBuilder.SectionNode> roots = new ArrayList<>();
         SettingTreeBuilder.SectionNode pendingInline = null;
@@ -1061,10 +1212,22 @@ public final class CustomMenuManager {
                     pendingInline = null;
                 }
                 SettingTreeBuilder.SectionNode subNode = buildExplicitSubNode(
-                    sub.section(), ruleByRef, keyBase, 0, fallbackAccent, sectionEntriesOut
+                    sub.section(), ruleByRef, rulesByDef, scopedHuds, keyBase, 0, fallbackAccent, sectionEntriesOut, modulesOut
                 );
-                if (subNode != null && subNode.totalSettings() > 0) {
+                if (subNode != null && hasVisibleContent(subNode)) {
                     roots.add(subNode);
+                }
+            } else if (item instanceof CustomMenuLayout.ModuleDef def) {
+                if (pendingInline != null && !pendingInline.entries().isEmpty()) {
+                    recomputeTotal(pendingInline);
+                    roots.add(pendingInline);
+                    pendingInline = null;
+                }
+                SettingTreeBuilder.SectionNode modNode = buildModuleDefNode(
+                    def, rulesByDef.get(def), scopedHuds, keyBase, 0, fallbackAccent, sectionEntriesOut, modulesOut
+                );
+                if (modNode != null) {
+                    roots.add(modNode);
                 }
             } else if (item instanceof CustomMenuLayout.ModuleRef ref) {
                 CompiledModuleRule rule = ruleByRef.get(ref);
@@ -1087,7 +1250,7 @@ public final class CustomMenuManager {
                         roots.add(pendingInline);
                         pendingInline = null;
                     }
-                    roots.addAll(buildModuleRefNodes(rule, keyBase, 0));
+                    roots.addAll(buildModuleRefNodes(rule, keyBase, 0, scopedHuds, modulesOut));
                 }
             }
         }
@@ -1102,10 +1265,13 @@ public final class CustomMenuManager {
     private static SettingTreeBuilder.SectionNode buildExplicitSubNode(
         CustomMenuLayout.ExplicitSection sec,
         Map<CustomMenuLayout.ModuleRef, CompiledModuleRule> ruleByRef,
+        Map<CustomMenuLayout.ModuleDef, List<CompiledModuleRule>> rulesByDef,
+        List<HudWidget> scopedHuds,
         String keyPath,
         int depth,
         int parentAccent,
-        List<SettingEntry> sectionEntriesOut
+        List<SettingEntry> sectionEntriesOut,
+        List<ConfigModule> modulesOut
     ) {
         int accent = CustomMenuLayout.parseColor(sec.color, parentAccent);
         SettingTreeBuilder.SectionNode node = new SettingTreeBuilder.SectionNode(keyPath, sec.title, depth, accent, null);
@@ -1115,10 +1281,17 @@ public final class CustomMenuManager {
             String childKey = keyPath + "\u001F" + (idx++);
             if (item instanceof CustomMenuLayout.SubsectionRef sub) {
                 SettingTreeBuilder.SectionNode childNode = buildExplicitSubNode(
-                    sub.section(), ruleByRef, childKey, depth + 1, accent, sectionEntriesOut
+                    sub.section(), ruleByRef, rulesByDef, scopedHuds, childKey, depth + 1, accent, sectionEntriesOut, modulesOut
                 );
-                if (childNode != null && childNode.totalSettings() > 0) {
+                if (childNode != null && hasVisibleContent(childNode)) {
                     node.addOrderedChild(childNode);
+                }
+            } else if (item instanceof CustomMenuLayout.ModuleDef def) {
+                SettingTreeBuilder.SectionNode modNode = buildModuleDefNode(
+                    def, rulesByDef.get(def), scopedHuds, childKey, depth + 1, accent, sectionEntriesOut, modulesOut
+                );
+                if (modNode != null) {
+                    node.addOrderedChild(modNode);
                 }
             } else if (item instanceof CustomMenuLayout.ModuleRef ref) {
                 CompiledModuleRule rule = ruleByRef.get(ref);
@@ -1130,7 +1303,7 @@ public final class CustomMenuManager {
                         node.addOrderedEntry(e);
                     }
                 } else {
-                    for (SettingTreeBuilder.SectionNode mNode : buildModuleRefNodes(rule, childKey, depth + 1)) {
+                    for (SettingTreeBuilder.SectionNode mNode : buildModuleRefNodes(rule, childKey, depth + 1, scopedHuds, modulesOut)) {
                         node.addOrderedChild(mNode);
                     }
                 }
@@ -1141,7 +1314,76 @@ public final class CustomMenuManager {
         return node;
     }
 
+    private static boolean hasVisibleContent(SettingTreeBuilder.SectionNode node) {
+        if (node.totalSettings() > 0) return true;
+        if (node.isModule() && node.module().hasHud()) return true;
+        for (SettingTreeBuilder.SectionNode child : node.children().values()) {
+            if (hasVisibleContent(child)) return true;
+        }
+        return false;
+    }
+
+    private static SettingTreeBuilder.SectionNode buildModuleDefNode(
+        CustomMenuLayout.ModuleDef def,
+        List<CompiledModuleRule> rules,
+        List<HudWidget> scopedHuds,
+        String keyPath,
+        int depth,
+        int fallbackAccent,
+        List<SettingEntry> sectionEntriesOut,
+        List<ConfigModule> modulesOut
+    ) {
+        Map<String, SettingEntry> combined = new LinkedHashMap<>();
+        if (rules != null) {
+            for (CompiledModuleRule r : rules) {
+                for (SettingEntry e : r.matchedEntries) {
+                    combined.putIfAbsent(e.id(), e);
+                }
+            }
+        }
+        List<SettingEntry> entries = List.copyOf(combined.values());
+        String primaryPath = !entries.isEmpty()
+            ? entries.getFirst().modulePath()
+            : (!def.settings().isEmpty() ? def.settings().getFirst() : def.id());
+
+        ConfigModule module = ModuleLinker.buildModule(
+            "module:" + def.id(),
+            def.title(),
+            def.description(),
+            primaryPath,
+            entries,
+            scopedHuds,
+            def.huds(),
+            def.togglePath()
+        );
+
+        if (entries.isEmpty() && !module.hasHud()) {
+            return null;
+        }
+
+        sectionEntriesOut.addAll(entries);
+        modulesOut.add(module);
+
+        String badge = !module.modId().isBlank()
+            ? ModCatalog.shortLabel(module.modId(), module.modName())
+            : null;
+        int defaultAccent = !module.modId().isBlank()
+            ? ModCatalog.accentColor(module.modId())
+            : fallbackAccent;
+        int accent = CustomMenuLayout.parseColor(def.color(), defaultAccent);
+
+        SettingTreeBuilder.SectionNode node = new SettingTreeBuilder.SectionNode(
+            keyPath, module.title(), depth, accent, badge
+        );
+        node.setModulePath(module.modulePath());
+        node.setModule(module);
+        node.entries().addAll(entries);
+        recomputeTotal(node);
+        return node;
+    }
+
     private static boolean shouldUnwrapInline(CompiledModuleRule rule) {
+        if (rule.ref == null) return false;
         if (rule.ref.customLabel() != null && !rule.ref.customLabel().isBlank()) {
             return false;
         }
@@ -1154,7 +1396,9 @@ public final class CustomMenuManager {
     private static List<SettingTreeBuilder.SectionNode> buildModuleRefNodes(
         CompiledModuleRule rule,
         String keyPrefix,
-        int depth
+        int depth,
+        List<HudWidget> scopedHuds,
+        List<ConfigModule> modulesOut
     ) {
         Map<String, List<SettingEntry>> byModule = new LinkedHashMap<>();
         for (SettingEntry e : rule.matchedEntries) {
@@ -1175,6 +1419,11 @@ public final class CustomMenuManager {
             );
             node.setModulePath(only.getKey());
             node.entries().addAll(entries);
+            ConfigModule module = ModuleLinker.buildModule(
+                only.getKey(), title, "", only.getKey(), entries, scopedHuds, List.of(), null
+            );
+            node.setModule(module);
+            modulesOut.add(module);
             recomputeTotal(node);
             return List.of(node);
         }
@@ -1203,6 +1452,11 @@ public final class CustomMenuManager {
                 );
                 child.setModulePath(me.getKey());
                 child.entries().addAll(entries);
+                ConfigModule childMod = ModuleLinker.buildModule(
+                    me.getKey(), child.title(), "", me.getKey(), entries, scopedHuds, List.of(), null
+                );
+                child.setModule(childMod);
+                modulesOut.add(childMod);
                 recomputeTotal(child);
                 wrapper.children().put(child.key(), child);
             }
@@ -1225,6 +1479,11 @@ public final class CustomMenuManager {
             );
             node.setModulePath(me.getKey());
             node.entries().addAll(entries);
+            ConfigModule module = ModuleLinker.buildModule(
+                me.getKey(), node.title(), "", me.getKey(), entries, scopedHuds, List.of(), null
+            );
+            node.setModule(module);
+            modulesOut.add(module);
             recomputeTotal(node);
             out.add(node);
         }

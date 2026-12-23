@@ -130,12 +130,16 @@ public final class SkyHanniAdapter implements ModAdapter {
                         : (depth >= 2 ? SettingEntry.formatIdentifier(cls.getSimpleName().replace("Config", "")) + " — " + fieldLabel : fieldLabel);
 
                     final Object pos = val;
+                    String modulePath = pathPrefix.isEmpty()
+                        ? ""
+                        : SettingEntry.computeModulePath(MOD_ID, mod.displayName(), pathPrefix, "");
                     ctx.addHudWidget(HudWidget.builder()
                         .id(MOD_ID + ":pos:" + nextPath)
                         .modId(MOD_ID)
                         .modName(mod.displayName())
                         .name(displayName)
                         .category(nextCat)
+                        .modulePath(modulePath)
                         .position(
                             () -> toInt(Reflect.invoke(pos, "getAbsX0", 110), toInt(Reflect.invoke(pos, "getX"), 10)),
                             () -> toInt(Reflect.invoke(pos, "getAbsY0", 22), toInt(Reflect.invoke(pos, "getY"), 10)),

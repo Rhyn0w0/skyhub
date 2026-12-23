@@ -22,6 +22,7 @@ class AdapterPackagingTest {
             var descriptor = host.getInputStream(host.getEntry("fabric.mod.json")).readAllBytes();
             var metadata = JsonParser.parseString(new String(descriptor, StandardCharsets.UTF_8)).getAsJsonObject();
             assertEquals("skyhub_adapter_api_v1", metadata.getAsJsonArray("provides").get(0).getAsString());
+            assertTrue(metadata.getAsJsonArray("provides").contains(new com.google.gson.JsonPrimitive("skyhub_native_config_v1")));
             for (var jar : metadata.getAsJsonArray("jars")) {
                 String file = jar.getAsJsonObject().get("file").getAsString();
                 if (!file.startsWith("META-INF/jars/skyhub-adapter-")) continue;
