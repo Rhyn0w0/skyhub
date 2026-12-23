@@ -53,9 +53,12 @@ class AdapterPackagingTest {
                 }
             }
         }
-        assertEquals(Set.of("skyhub_adapter_skyhanni", "skyhub_adapter_skyblocker", "skyhub_adapter_odin",
-            "skyhub_adapter_sbo", "skyhub_adapter_stella", "skyhub_adapter_dungeonsguide",
-            "skyhub_adapter_resourceful", "skyhub_adapter_meowdding", "skyhub_adapter_midnightlib",
-            "skyhub_adapter_oneconfig"), ids);
+        assertEquals(Set.of(
+            "skyhub_adapter_skyhanni", "skyhub_adapter_skyblocker", "skyhub_adapter_odin",
+            "skyhub_adapter_sbo", "skyhub_adapter_stella", "skyhub_adapter_feesh",
+            "skyhub_adapter_dungeonsguide", "skyhub_adapter_resourceful", "skyhub_adapter_meowdding",
+            "skyhub_adapter_midnightlib", "skyhub_adapter_oneconfig", "skyhub_adapter_yacl",
+            "skyhub_adapter_clothconfig", "skyhub_adapter_owolib"
+        ), ids);
     }
 }

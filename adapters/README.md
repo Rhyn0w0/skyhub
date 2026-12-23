@@ -1,6 +1,6 @@
 # SkyHub adapters
 
-SkyHub includes nine Fabric adapter mods inside its release JAR. Each one has a stable Fabric ID and a separate version. The Mod Menu fallback uses the same entrypoint inside SkyHub because it needs SkyHub's native command catalogue. MoulConfig and Dandelion are helpers packaged with their respective callers, SkyHanni and Skyblocker.
+SkyHub includes fourteen Fabric adapter mods inside its release JAR. Each one has a stable Fabric ID and a separate version. The Mod Menu fallback uses the same entrypoint inside SkyHub because it needs SkyHub's native command catalogue. MoulConfig and Dandelion are helpers packaged with their respective callers, SkyHanni and Skyblocker.
 
 ## Build and install
 
