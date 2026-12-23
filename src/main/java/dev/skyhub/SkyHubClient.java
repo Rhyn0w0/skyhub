@@ -23,7 +23,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,7 +34,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * SkyHub client entrypoint for SkyBlock Enhanced 5.4.9–5.4.15+ (Minecraft 26.2 / Fabric).
+ * SkyHub client entrypoint for SkyBlock Enhanced (Minecraft 26.3 / Fabric).
  */
 public final class SkyHubClient implements ClientModInitializer {
     public static final String MOD_ID = "skyhub";
@@ -54,7 +54,7 @@ public final class SkyHubClient implements ClientModInitializer {
         registerCommands();
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (autoDumpPending && client.gui.screen() != null) {
+            if (autoDumpPending && client.gui.screen() != null && client.gui.overlay() == null) {
                 autoDumpPending = false;
                 try {
                     CustomMenuManager.getInstance().reload();
@@ -79,19 +79,19 @@ public final class SkyHubClient implements ClientModInitializer {
             }
         });
 
-        LOGGER.info("[SkyHub] Initialized for Minecraft 26.2. Press '\\' or run /skyhub to open.");
+        LOGGER.info("[SkyHub] Initialized for Minecraft 26.3. Press '\\' or run /skyhub to open.");
     }
 
     private void registerKeyMappings() {
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
         openHubKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.skyhub.open_hub",
-            GLFW.GLFW_KEY_BACKSLASH,
+            InputConstants.KEY_BACKSLASH,
             category
         ));
         openHudKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.skyhub.open_hud",
-            GLFW.GLFW_KEY_RIGHT_BRACKET,
+            InputConstants.KEY_RBRACKET,
             category
         ));
     }

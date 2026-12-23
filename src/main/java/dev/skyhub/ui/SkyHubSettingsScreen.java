@@ -1,5 +1,6 @@
 package dev.skyhub.ui;
 
+import com.mojang.blaze3d.Blaze3D;
 import dev.skyhub.SkyHubClient;
 import dev.skyhub.config.CustomMenuManager;
 import dev.skyhub.config.SkyHubConfig;
@@ -11,8 +12,8 @@ import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Util;
 
+import java.net.URI;
 import java.util.List;
 
 public final class SkyHubSettingsScreen extends Screen {
@@ -91,24 +92,24 @@ public final class SkyHubSettingsScreen extends Screen {
             Component.translatable("skyhub.settings.open_menus_folder"),
             btn -> {
                 CustomMenuManager.getInstance().reload();
-                Util.getPlatform().openPath(CustomMenuManager.menusDir());
+                Blaze3D.openPath(CustomMenuManager.menusDir());
             }
         ).bounds(right, y2, HALF_WIDTH, BUTTON_HEIGHT).build());
 
         int y3 = y2 + ROW_STEP + 6;
         addRenderableWidget(Button.builder(
             Component.translatable("skyhub.settings.report_bugs"),
-            btn -> ConfirmLinkScreen.confirmLinkNow(this, ISSUES_URL, true)
+            btn -> ConfirmLinkScreen.confirmLinkNow(this, URI.create(ISSUES_URL), true)
         ).bounds(left, y3, 100, BUTTON_HEIGHT).build());
 
         addRenderableWidget(Button.builder(
             Component.translatable("skyhub.settings.source"),
-            btn -> ConfirmLinkScreen.confirmLinkNow(this, SOURCE_URL, true)
+            btn -> ConfirmLinkScreen.confirmLinkNow(this, URI.create(SOURCE_URL), true)
         ).bounds(left + 104, y3, 100, BUTTON_HEIGHT).build());
 
         addRenderableWidget(Button.builder(
             Component.translatable("skyhub.settings.modrinth"),
-            btn -> ConfirmLinkScreen.confirmLinkNow(this, MODRINTH_URL, true)
+            btn -> ConfirmLinkScreen.confirmLinkNow(this, URI.create(MODRINTH_URL), true)
         ).bounds(left + 208, y3, 100, BUTTON_HEIGHT).build());
 
         int doneY = y3 + ROW_STEP + 6;

@@ -41,6 +41,8 @@ public final class ModCatalog {
         register("scamscreener", "SCAM", 0xFFF43F5E, 150, "scamscreener", null);
         register("modernwarpmenu", "WARP", 0xFF8B5CF6, 160, null, null);
         register("enhanced_chat", "CHAT", 0xFF6366F1, 170, null, null);
+        register("chatting", "CHAT", 0xFF6366F1, 172, null, null);
+        register("chattweaks", "CHATT", 0xFF818CF8, 174, null, null);
         register("enhanced_storage", "STOR", 0xFF818CF8, 180, null, null);
         register("enhancedsoundcontrol", "SFX", 0xFF60A5FA, 190, null, null);
         register("better_hypixel_chat", "BHC", 0xFF34D399, 200, null, null);
@@ -49,6 +51,7 @@ public final class ModCatalog {
         register("scaleme", "SCALE", 0xFFA3E635, 230, null, null);
         register("compacting", "COMP", 0xFF94A3B8, 240, null, null);
         register("catharsis", "CATH", 0xFFE879F9, 250, null, null);
+        register("iconographic", "ICON", 0xFF38BDF8, 255, null, null);
         register("firmament", "FIRM", 0xFF60A5FA, 260, "firm config", null);
     }
 

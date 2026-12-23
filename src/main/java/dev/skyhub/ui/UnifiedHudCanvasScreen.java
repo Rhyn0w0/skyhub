@@ -14,7 +14,7 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -991,7 +991,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         int rawX = (int) Math.round(view.x(event.x())) - dragOffsetX;
         int rawY = (int) Math.round(view.y(event.y())) - dragOffsetY;
 
-        boolean shiftHeld = (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
+        boolean shiftHeld = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
         boolean doSnap = snapEnabled && !shiftHeld;
 
         List<HudSnapEngine.Box> others = new ArrayList<>(previews.size());
@@ -1076,18 +1076,18 @@ public final class UnifiedHudCanvasScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
-        if (openDropdown == OpenDropdown.NONE && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)) {
+        if (openDropdown == OpenDropdown.NONE && (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER)) {
             int index = listScroll / ROW;
             if (index < widgetMatches.size()) selectWidget(widgetMatches.get(index));
             return true;
         }
-        if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_ESCAPE && linkedWidget == null && linkedModule == null && !widgetQuery.isEmpty()) {
+        if (openDropdown == OpenDropdown.NONE && key == InputConstants.KEY_ESCAPE && linkedWidget == null && linkedModule == null && !widgetQuery.isEmpty()) {
             widgetQuery = "";
             filterWidgetList();
             searching = false;
             return true;
         }
-        if (openDropdown == OpenDropdown.NONE && key == GLFW.GLFW_KEY_BACKSPACE) {
+        if (openDropdown == OpenDropdown.NONE && key == InputConstants.KEY_BACKSPACE) {
             if (!widgetQuery.isEmpty()) {
                 linkedWidget = null;
                 linkedModule = null;
@@ -1097,12 +1097,12 @@ public final class UnifiedHudCanvasScreen extends Screen {
             }
             return true;
         }
-        if (key == GLFW.GLFW_KEY_ESCAPE && openDropdown != OpenDropdown.NONE) {
+        if (key == InputConstants.KEY_ESCAPE && openDropdown != OpenDropdown.NONE) {
             openDropdown = OpenDropdown.NONE;
             dropdownScroll = 0;
             return true;
         }
-        if (key == GLFW.GLFW_KEY_TAB) {
+        if (key == InputConstants.KEY_TAB) {
             openDropdown = OpenDropdown.NONE;
             saveAllDirty();
             minecraft.gui.setScreen(returnScreen instanceof SkyHubScreen ? returnScreen : new SkyHubScreen(returnScreen));
@@ -1110,12 +1110,12 @@ public final class UnifiedHudCanvasScreen extends Screen {
         }
         if (openDropdown != OpenDropdown.NONE) return true;
         if (selectedWidget != null) {
-            int step = (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0 ? 5 : 1;
+            int step = (event.modifiers() & InputConstants.MOD_SHIFT) != 0 ? 5 : 1;
             int dx = 0, dy = 0;
-            if (key == GLFW.GLFW_KEY_LEFT) dx = -step;
-            else if (key == GLFW.GLFW_KEY_RIGHT) dx = step;
-            else if (key == GLFW.GLFW_KEY_UP) dy = -step;
-            else if (key == GLFW.GLFW_KEY_DOWN) dy = step;
+            if (key == InputConstants.KEY_LEFT) dx = -step;
+            else if (key == InputConstants.KEY_RIGHT) dx = step;
+            else if (key == InputConstants.KEY_UP) dy = -step;
+            else if (key == InputConstants.KEY_DOWN) dy = step;
 
             if (dx != 0 || dy != 0) {
                 selectedWidget.setPosition(
