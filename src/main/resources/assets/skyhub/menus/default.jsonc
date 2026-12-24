@@ -839,6 +839,7 @@
         "chattweaks.general.commands",
         "chattweaks.general.history",
         "chattweaks.general.image_preview",
+        "chattweaks.general.mention_ping",
         "chattweaks.general.qol",
         "chattweaks.general.safe_chat_clicks",
         "chattweaks.general.timestamps",
