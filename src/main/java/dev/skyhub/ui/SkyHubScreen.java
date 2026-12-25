@@ -510,7 +510,7 @@ public final class SkyHubScreen extends Screen {
         closeInlineStringEditor(true);
         editingStringEntry = entry;
         inlineStringBox = new EditBox(font, x, y, w, 18, Component.literal(entry.name()));
-        inlineStringBox.setMaxLength(256);
+        inlineStringBox.setMaxLength(512);
         inlineStringBox.setValue(entry.getStringValue());
         addRenderableWidget(inlineStringBox);
         setFocused(inlineStringBox);
@@ -1506,7 +1506,7 @@ public final class SkyHubScreen extends Screen {
                     inlineStringBox.setY(ctrlY + 1);
                     inlineStringBox.setWidth(bw);
                 } else {
-                    String preview = entry.getStringValue();
+                    String preview = entry.isSecret() ? entry.formattedValue() : entry.getStringValue();
                     if (preview.isEmpty()) preview = "(empty)";
                     SkyHubTheme.drawPill(g, font, bx, ctrlY, bw, 20,
                         SkyHubTheme.truncate(font, preview, bw - 10),
