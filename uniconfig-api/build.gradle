@@ -1,3 +1,20 @@
 plugins {
     id 'java-library'
+    id 'maven-publish'
+}
+
+group = rootProject.group
+version = rootProject.version
+
+java {
+    withSourcesJar()
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            artifactId = 'uniconfig-api'
+            from components.java
+        }
+    }
 }
