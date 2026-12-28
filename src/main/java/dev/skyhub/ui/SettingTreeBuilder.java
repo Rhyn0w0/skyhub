@@ -289,16 +289,17 @@ public final class SettingTreeBuilder {
         }
 
         List<SectionNode> rootList = new ArrayList<>(roots.values());
+        ModuleLinker.HudIndex hudIndex = ModuleLinker.HudIndex.of(hudWidgets);
         for (SectionNode root : rootList) {
             computeTotals(root);
-            attachSynthesizedModules(root, hudWidgets);
+            attachSynthesizedModules(root, hudIndex);
         }
 
         // Preserve native insertion order from adapters / search results
         return rootList;
     }
 
-    private static void attachSynthesizedModules(SectionNode node, List<HudWidget> hudWidgets) {
+    private static void attachSynthesizedModules(SectionNode node, ModuleLinker.HudIndex hudIndex) {
         if (node.module() == null && !node.entries().isEmpty() && node.modulePath() != null && !node.modulePath().isBlank()) {
             ConfigModule module = ModuleLinker.buildModule(
                 node.modulePath(),
@@ -306,14 +307,14 @@ public final class SettingTreeBuilder {
                 "",
                 node.modulePath(),
                 node.entries(),
-                hudWidgets,
+                hudIndex,
                 List.of(),
                 null
             );
             node.setModule(module);
         }
         for (SectionNode child : node.children().values()) {
-            attachSynthesizedModules(child, hudWidgets);
+            attachSynthesizedModules(child, hudIndex);
         }
     }
 

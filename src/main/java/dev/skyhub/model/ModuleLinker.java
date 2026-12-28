@@ -8,6 +8,8 @@ import dev.uniconfig.api.SettingText;
 import dev.uniconfig.api.SettingType;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -36,6 +38,83 @@ public final class ModuleLinker {
 
     private ModuleLinker() {}
 
+    /**
+     * Precomputed index over a {@link HudWidget} list so linking hundreds of modules
+     * does O(1) map lookups instead of O(M * H) regex scans.
+     */
+    public static final class HudIndex {
+        public static final HudIndex EMPTY = new HudIndex(List.of());
+
+        private record IndexedHud(
+            int order,
+            HudWidget widget,
+            String modId,
+            String normModulePath,
+            String normRawName,
+            String modScoped
+        ) {}
+
+        private final List<IndexedHud> all;
+        private final Map<String, List<IndexedHud>> byNormPath;
+        private final Map<String, List<IndexedHud>> byHeuristicKey;
+
+        private HudIndex(List<HudWidget> widgets) {
+            if (widgets == null || widgets.isEmpty()) {
+                this.all = List.of();
+                this.byNormPath = Map.of();
+                this.byHeuristicKey = Map.of();
+                return;
+            }
+            List<IndexedHud> entries = new ArrayList<>(widgets.size());
+            Map<String, List<IndexedHud>> pathMap = new HashMap<>(widgets.size());
+            Map<String, List<IndexedHud>> keyMap = new HashMap<>(widgets.size() * 2);
+
+            for (int i = 0; i < widgets.size(); i++) {
+                HudWidget w = widgets.get(i);
+                String normPath = w.modulePath().isBlank() ? "" : normalizePath(w.modulePath());
+                String rawName = w.name() != null ? w.name().trim() : "";
+                String normRawName = SettingText.normalizeForMatch(rawName);
+                String modScoped = w.modId() + ":" + w.name();
+                IndexedHud entry = new IndexedHud(i, w, w.modId(), normPath, normRawName, modScoped);
+                entries.add(entry);
+
+                if (!normPath.isEmpty()) {
+                    pathMap.computeIfAbsent(normPath, k -> new ArrayList<>(2)).add(entry);
+                }
+
+                String cleanedName = HUD_SUFFIX.matcher(rawName).replaceAll("").trim();
+                String normWidgetName = SettingText.normalizeForMatch(cleanedName);
+                if (normWidgetName.length() >= 3) {
+                    keyMap.computeIfAbsent(normWidgetName, k -> new ArrayList<>(2)).add(entry);
+                }
+                int dashIdx = rawName.indexOf('\u2014');
+                if (dashIdx > 0) {
+                    String prefix = SettingText.normalizeForMatch(rawName.substring(0, dashIdx));
+                    if (prefix.length() >= 3 && !prefix.equals(normWidgetName)) {
+                        keyMap.computeIfAbsent(prefix, k -> new ArrayList<>(2)).add(entry);
+                    }
+                }
+                String normCategory = SettingText.normalizeForMatch(w.category());
+                if (normCategory.length() >= 3
+                    && !GENERIC_HUD_CATEGORIES.contains(normCategory)
+                    && !normCategory.equals(normWidgetName)) {
+                    keyMap.computeIfAbsent(normCategory, k -> new ArrayList<>(2)).add(entry);
+                }
+            }
+            this.all = List.copyOf(entries);
+            this.byNormPath = pathMap;
+            this.byHeuristicKey = keyMap;
+        }
+
+        public static HudIndex of(List<HudWidget> widgets) {
+            return (widgets == null || widgets.isEmpty()) ? EMPTY : new HudIndex(widgets);
+        }
+
+        public boolean isEmpty() {
+            return all.isEmpty();
+        }
+    }
+
     public static ConfigModule buildModule(
         String id,
         String title,
@@ -46,8 +125,24 @@ public final class ModuleLinker {
         List<String> explicitHudPatterns,
         String explicitTogglePath
     ) {
+        return buildModule(
+            id, title, explicitDescription, modulePath, settings,
+            HudIndex.of(availableHuds), explicitHudPatterns, explicitTogglePath
+        );
+    }
+
+    public static ConfigModule buildModule(
+        String id,
+        String title,
+        String explicitDescription,
+        String modulePath,
+        List<SettingEntry> settings,
+        HudIndex hudIndex,
+        List<String> explicitHudPatterns,
+        String explicitTogglePath
+    ) {
         List<SettingEntry> safeSettings = settings != null ? List.copyOf(settings) : List.of();
-        List<HudWidget> safeHuds = availableHuds != null ? availableHuds : List.of();
+        HudIndex safeIndex = hudIndex != null ? hudIndex : HudIndex.EMPTY;
 
         String modId = "";
         String modName = "";
@@ -69,7 +164,7 @@ public final class ModuleLinker {
         SettingEntry primaryToggle = findPrimaryToggle(safeSettings, resolvedTitle, explicitTogglePath);
         String description = inferDescription(safeSettings, primaryToggle, explicitDescription);
         List<HudWidget> linkedHuds = linkWidgets(
-            modId, resolvedTitle, modulePath, safeSettings, safeHuds, explicitHudPatterns
+            modId, resolvedTitle, modulePath, safeSettings, safeIndex, explicitHudPatterns
         );
 
         if (modId.isEmpty() && !linkedHuds.isEmpty()) {
@@ -175,14 +270,39 @@ public final class ModuleLinker {
         if (candidates == null || candidates.isEmpty()) {
             return List.of();
         }
+        return linkWidgets(modId, moduleTitle, modulePath, entries, HudIndex.of(candidates), explicitHudPatterns);
+    }
 
-        Map<String, HudWidget> matched = new LinkedHashMap<>();
+    public static List<HudWidget> linkWidgets(
+        String modId,
+        String moduleTitle,
+        String modulePath,
+        List<SettingEntry> entries,
+        HudIndex hudIndex,
+        List<String> explicitHudPatterns
+    ) {
+        if (hudIndex == null || hudIndex.isEmpty()) {
+            return List.of();
+        }
 
         if (explicitHudPatterns != null && !explicitHudPatterns.isEmpty()) {
-            for (String pattern : explicitHudPatterns) {
-                if (pattern == null || pattern.isBlank()) continue;
-                for (HudWidget w : candidates) {
-                    if (matchesHudPattern(pattern, w)) {
+            Map<String, HudWidget> matched = new LinkedHashMap<>();
+            for (String rawPattern : explicitHudPatterns) {
+                if (rawPattern == null || rawPattern.isBlank()) continue;
+                String pattern = rawPattern.trim();
+                String normPatPath = normalizePath(pattern);
+                String normPatName = SettingText.normalizeForMatch(pattern);
+                Pattern glob = pattern.contains("*") ? CustomMenuManager.compileGlob(pattern) : null;
+                for (HudIndex.IndexedHud ih : hudIndex.all) {
+                    HudWidget w = ih.widget();
+                    if (pattern.equalsIgnoreCase(w.id())
+                        || (!ih.normModulePath().isEmpty() && normPatPath.equals(ih.normModulePath()))
+                        || pattern.equalsIgnoreCase(w.name())
+                        || normPatName.equals(ih.normRawName())
+                        || (glob != null && (glob.matcher(w.id()).matches()
+                            || (!w.modulePath().isBlank() && glob.matcher(w.modulePath()).matches())
+                            || glob.matcher(w.name()).matches()
+                            || glob.matcher(ih.modScoped()).matches()))) {
                         matched.putIfAbsent(w.id(), w);
                     }
                 }
@@ -190,9 +310,9 @@ public final class ModuleLinker {
             return List.copyOf(matched.values());
         }
 
-        Set<String> moduleModIds = new HashSet<>();
-        Set<String> normModulePaths = new HashSet<>();
-        Set<String> settingTagPrefixes = new HashSet<>();
+        Set<String> moduleModIds = new HashSet<>(2);
+        Set<String> normModulePaths = new HashSet<>(4);
+        Set<String> settingTagPrefixes = new HashSet<>(4);
 
         if (modId != null && !modId.isBlank()) {
             moduleModIds.add(modId);
@@ -218,37 +338,59 @@ public final class ModuleLinker {
         }
 
         String normTitle = SettingText.normalizeForMatch(moduleTitle);
-        Set<String> tailNames = new HashSet<>();
-        if (!normTitle.isEmpty()) {
+        Set<String> tailNames = new HashSet<>(2);
+        if (normTitle.length() >= 3) {
             tailNames.add(normTitle);
         }
         if (modulePath != null && !modulePath.isBlank()) {
             String tail = lastSegment(modulePath);
             String normTail = SettingText.normalizeForMatch(tail.replace('_', ' '));
-            if (!normTail.isEmpty()) {
+            if (normTail.length() >= 3) {
                 tailNames.add(normTail);
             }
         }
 
-        for (HudWidget w : candidates) {
-            if (!moduleModIds.isEmpty() && !moduleModIds.contains(w.modId())) {
-                continue;
-            }
-
-            if (!w.modulePath().isBlank()) {
-                String normWidgetPath = normalizePath(w.modulePath());
-                if (normModulePaths.contains(normWidgetPath) || settingTagPrefixes.contains(normWidgetPath)) {
-                    matched.putIfAbsent(w.id(), w);
-                    continue;
-                }
-            }
-
-            if (matchesByHeuristic(w, tailNames)) {
-                matched.putIfAbsent(w.id(), w);
-            }
+        List<HudIndex.IndexedHud> hits = null;
+        for (String p : normModulePaths) {
+            List<HudIndex.IndexedHud> bucket = hudIndex.byNormPath.get(p);
+            if (bucket != null) hits = collectMatchingHuds(bucket, moduleModIds, hits);
+        }
+        for (String p : settingTagPrefixes) {
+            List<HudIndex.IndexedHud> bucket = hudIndex.byNormPath.get(p);
+            if (bucket != null) hits = collectMatchingHuds(bucket, moduleModIds, hits);
+        }
+        for (String key : tailNames) {
+            List<HudIndex.IndexedHud> bucket = hudIndex.byHeuristicKey.get(key);
+            if (bucket != null) hits = collectMatchingHuds(bucket, moduleModIds, hits);
         }
 
+        if (hits == null || hits.isEmpty()) {
+            return List.of();
+        }
+        if (hits.size() == 1) {
+            return List.of(hits.getFirst().widget());
+        }
+        hits.sort(Comparator.comparingInt(HudIndex.IndexedHud::order));
+        Map<String, HudWidget> matched = new LinkedHashMap<>(hits.size());
+        for (HudIndex.IndexedHud ih : hits) {
+            matched.putIfAbsent(ih.widget().id(), ih.widget());
+        }
         return List.copyOf(matched.values());
+    }
+
+    private static List<HudIndex.IndexedHud> collectMatchingHuds(
+        List<HudIndex.IndexedHud> bucket,
+        Set<String> moduleModIds,
+        List<HudIndex.IndexedHud> hits
+    ) {
+        for (HudIndex.IndexedHud ih : bucket) {
+            if (!moduleModIds.isEmpty() && !moduleModIds.contains(ih.modId())) {
+                continue;
+            }
+            if (hits == null) hits = new ArrayList<>(4);
+            hits.add(ih);
+        }
+        return hits;
     }
 
     public static boolean matchesHudPattern(String rawPattern, HudWidget widget) {
@@ -318,12 +460,13 @@ public final class ModuleLinker {
             byPath.computeIfAbsent(s.modulePath(), k -> new ArrayList<>()).add(s);
         }
 
+        HudIndex hudIndex = HudIndex.of(hudWidgets);
         List<ConfigModule> out = new ArrayList<>(byPath.size());
         for (Map.Entry<String, List<SettingEntry>> me : byPath.entrySet()) {
             String path = me.getKey();
             List<SettingEntry> group = me.getValue();
             String title = readableModuleTitle(group.getFirst());
-            out.add(buildModule(path, title, "", path, group, hudWidgets, List.of(), null));
+            out.add(buildModule(path, title, "", path, group, hudIndex, List.of(), null));
         }
         return List.copyOf(out);
     }
@@ -356,19 +499,25 @@ public final class ModuleLinker {
 
     private static String normalizePath(String path) {
         if (path == null || path.isBlank()) return "";
-        String[] parts = path.split("\\.");
-        List<String> out = new ArrayList<>(parts.length);
-        for (String p : parts) {
-            StringBuilder sb = new StringBuilder(p.length());
-            for (int i = 0; i < p.length(); i++) {
-                char c = p.charAt(i);
-                if (Character.isLetterOrDigit(c)) {
-                    sb.append(Character.toLowerCase(c));
+        int len = path.length();
+        StringBuilder out = new StringBuilder(len);
+        boolean segmentHasChar = false;
+        for (int i = 0; i < len; i++) {
+            char c = path.charAt(i);
+            if (c == '.') {
+                if (segmentHasChar) {
+                    out.append('.');
+                    segmentHasChar = false;
                 }
+            } else if (Character.isLetterOrDigit(c)) {
+                out.append(Character.toLowerCase(c));
+                segmentHasChar = true;
             }
-            if (!sb.isEmpty()) out.add(sb.toString());
         }
-        return String.join(".", out);
+        if (!out.isEmpty() && out.charAt(out.length() - 1) == '.') {
+            out.setLength(out.length() - 1);
+        }
+        return out.toString();
     }
 
     private static String lastSegment(String path) {

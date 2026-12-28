@@ -15,7 +15,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * Never throws checked exceptions; callers check null/Optional and degrade gracefully.
  */
 public final class Reflect {
+    private record MemberKey(Class<?> owner, String name) {}
+
     private static final Map<String, Optional<Class<?>>> CLASS_CACHE = new ConcurrentHashMap<>();
+    private static final Map<MemberKey, Optional<Field>> FIELD_CACHE = new ConcurrentHashMap<>();
+    private static final Map<MemberKey, Optional<Method>> ZERO_ARG_METHOD_CACHE = new ConcurrentHashMap<>();
 
     private Reflect() {}
 
@@ -75,23 +79,31 @@ public final class Reflect {
     }
 
     public static Field findField(Class<?> clazz, String fieldName) {
-        Class<?> cur = clazz;
-        while (cur != null && cur != Object.class) {
-            try {
-                return cur.getDeclaredField(fieldName);
-            } catch (NoSuchFieldException ignored) {
-                cur = cur.getSuperclass();
+        if (clazz == null || fieldName == null) return null;
+        return FIELD_CACHE.computeIfAbsent(new MemberKey(clazz, fieldName), key -> {
+            Class<?> cur = key.owner();
+            while (cur != null && cur != Object.class) {
+                try {
+                    Field f = cur.getDeclaredField(key.name());
+                    f.setAccessible(true);
+                    return Optional.of(f);
+                } catch (NoSuchFieldException ignored) {
+                    cur = cur.getSuperclass();
+                } catch (Throwable ignored) {
+                    return Optional.empty();
+                }
             }
-        }
-        return null;
+            return Optional.empty();
+        }).orElse(null);
     }
 
     public static Object invoke(Object target, String methodName, Object... args) {
         if (target == null) return null;
         try {
-            Method m = findMethod(target.getClass(), methodName, args);
+            Method m = (args == null || args.length == 0)
+                ? findZeroArgMethod(target.getClass(), methodName)
+                : findMethod(target.getClass(), methodName, args);
             if (m == null) return null;
-            m.setAccessible(true);
             return m.invoke(target, args);
         } catch (Throwable ignored) {
             return null;
@@ -101,16 +113,46 @@ public final class Reflect {
     public static Object invokeStatic(Class<?> clazz, String methodName, Object... args) {
         if (clazz == null) return null;
         try {
-            Method m = findMethod(clazz, methodName, args);
+            Method m = (args == null || args.length == 0)
+                ? findZeroArgMethod(clazz, methodName)
+                : findMethod(clazz, methodName, args);
             if (m == null) return null;
-            m.setAccessible(true);
             return m.invoke(null, args);
         } catch (Throwable ignored) {
             return null;
         }
     }
 
+    private static Method findZeroArgMethod(Class<?> clazz, String methodName) {
+        if (clazz == null || methodName == null) return null;
+        return ZERO_ARG_METHOD_CACHE.computeIfAbsent(new MemberKey(clazz, methodName), key -> {
+            Method m = findMethodUncached(key.owner(), key.name(), (Object[]) null);
+            if (m != null) {
+                try {
+                    m.setAccessible(true);
+                } catch (Throwable ignored) {
+                }
+                return Optional.of(m);
+            }
+            return Optional.empty();
+        }).orElse(null);
+    }
+
     public static Method findMethod(Class<?> clazz, String methodName, Object... args) {
+        if (args == null || args.length == 0) {
+            return findZeroArgMethod(clazz, methodName);
+        }
+        Method m = findMethodUncached(clazz, methodName, args);
+        if (m != null) {
+            try {
+                m.setAccessible(true);
+            } catch (Throwable ignored) {
+            }
+        }
+        return m;
+    }
+
+    private static Method findMethodUncached(Class<?> clazz, String methodName, Object... args) {
         int count = args == null ? 0 : args.length;
         // First pass: exact parameter count & assignable match in public methods (handles interfaces)
         for (Method m : clazz.getMethods()) {
@@ -181,8 +223,19 @@ public final class Reflect {
     }
 
     public static String stripFormatting(String s) {
-        if (s == null) return "";
-        return s.replaceAll("§.", "").trim();
+        if (s == null || s.isEmpty()) return "";
+        if (s.indexOf('\u00A7') < 0) return s.trim();
+        StringBuilder out = new StringBuilder(s.length());
+        int len = s.length();
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (c == '\u00A7' && i + 1 < len) {
+                i++;
+                continue;
+            }
+            out.append(c);
+        }
+        return out.toString().trim();
     }
 
     /**
@@ -208,5 +261,7 @@ public final class Reflect {
 
     public static void clearCache() {
         CLASS_CACHE.clear();
+        FIELD_CACHE.clear();
+        ZERO_ARG_METHOD_CACHE.clear();
     }
 }

@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -56,6 +57,7 @@ public final class CustomMenuManager {
     };
 
     private static final CustomMenuManager INSTANCE = new CustomMenuManager();
+    private static final boolean DEBUG_LAUNCH = detectDebugLaunch();
     private static volatile CustomMenuLayout cachedDefaultLayout = null;
 
     public record LoadedMenu(String fileName, CustomMenuLayout layout) {
@@ -128,11 +130,16 @@ public final class CustomMenuManager {
 
     private List<LoadedMenu> loadedMenus = List.of();
     private boolean initialized = false;
+    private int generation = 0;
 
     private CustomMenuManager() {}
 
     public static CustomMenuManager getInstance() {
         return INSTANCE;
+    }
+
+    public int generation() {
+        return generation;
     }
 
     public static Path menusDir() {
@@ -156,6 +163,10 @@ public final class CustomMenuManager {
      * Returns true when running in a Fabric development environment or with a JDWP debugger attached.
      */
     public static boolean isDebugLaunch() {
+        return DEBUG_LAUNCH;
+    }
+
+    private static boolean detectDebugLaunch() {
         try {
             if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
                 return true;
@@ -210,6 +221,7 @@ public final class CustomMenuManager {
 
         this.loadedMenus = List.copyOf(menus);
         this.initialized = true;
+        this.generation++;
     }
 
     public static CustomMenuLayout parseLenient(String rawJson) {
@@ -865,10 +877,14 @@ public final class CustomMenuManager {
         if (layout.hidden != null) {
             for (String h : layout.hidden) {
                 if (h != null && !h.isBlank()) {
-                    hiddenRules.add(new CompiledHiddenRule(h));
+                    hiddenRules.add(new CompiledHiddenRule(h, hiddenRules.size()));
                 }
             }
         }
+
+        RuleIndex<CompiledModuleRule> moduleIndex = buildRuleIndex(moduleRules);
+        RuleIndex<CompiledHiddenRule> hiddenIndex = buildRuleIndex(hiddenRules);
+        boolean anyWildcardRules = moduleIndex.hasWildcards() || hiddenIndex.hasWildcards();
 
         Set<String> hiddenSettingIds = new LinkedHashSet<>();
         List<SettingEntry> unplacedSettings = new ArrayList<>();
@@ -876,41 +892,22 @@ public final class CustomMenuManager {
         for (SettingEntry entry : safeSettings) {
             String[] setSegs = normalizePathSegments(entry.settingPath());
             String[] modSegs = normalizePathSegments(entry.modulePath());
+            String strippedSetting = anyWildcardRules ? stripSeparatorsPreserveDotsAndStars(entry.settingPath()) : null;
+            String strippedModule = anyWildcardRules ? stripSeparatorsPreserveDotsAndStars(entry.modulePath()) : null;
 
-            CompiledModuleRule bestRule = null;
-            int bestRuleScore = -1;
-            for (CompiledModuleRule rule : moduleRules) {
-                int score = matchPathSpecificity(rule.normalizedPattern, rule.normalizedSegments, rule.hasWildcard, entry, setSegs, modSegs);
-                if (score > 0) {
-                    rule.anyMatch = true;
-                }
-                if (score > bestRuleScore) {
-                    bestRuleScore = score;
-                    bestRule = rule;
-                }
-            }
+            MatchOutcome<CompiledModuleRule> bestRuleMatch = moduleIndex.findBest(entry, setSegs, modSegs, strippedSetting, strippedModule);
+            MatchOutcome<CompiledHiddenRule> bestHiddenMatch = hiddenIndex.findBest(entry, setSegs, modSegs, strippedSetting, strippedModule);
 
-            CompiledHiddenRule bestHidden = null;
-            int bestHiddenScore = -1;
-            for (CompiledHiddenRule hr : hiddenRules) {
-                int score = matchPathSpecificity(hr.rawPath, hr.normalizedSegments, hr.hasWildcard, entry, setSegs, modSegs);
-                if (score > 0) {
-                    hr.anyMatch = true;
-                }
-                if (score > bestHiddenScore) {
-                    bestHiddenScore = score;
-                    bestHidden = hr;
-                }
-            }
-
-            if (bestHidden != null && bestHiddenScore >= bestRuleScore) {
+            if (bestHiddenMatch != null && bestHiddenMatch.score() >= (bestRuleMatch != null ? bestRuleMatch.score() : -1)) {
                 hiddenSettingIds.add(entry.id());
-            } else if (bestRule != null) {
-                bestRule.matchedEntries.add(entry);
+            } else if (bestRuleMatch != null) {
+                bestRuleMatch.rule().matchedEntries.add(entry);
             } else {
                 unplacedSettings.add(entry);
             }
         }
+
+        ModuleLinker.HudIndex hudIndex = ModuleLinker.HudIndex.of(safeHuds);
 
         // Build evaluated sidebar sections in declared order
         List<EvaluatedSection> sections = new ArrayList<>(layout.explicitSections.size() + 1);
@@ -928,7 +925,7 @@ public final class CustomMenuManager {
 
             List<SettingEntry> sectionEntries = new ArrayList<>();
             List<SettingTreeBuilder.SectionNode> roots = buildExplicitRootNodes(
-                sec, ruleByRef, rulesByDef, safeHuds, accent, sectionEntries, evaluatedModules
+                sec, ruleByRef, rulesByDef, hudIndex, accent, sectionEntries, evaluatedModules
             );
             for (SettingTreeBuilder.SectionNode root : roots) {
                 recomputeTotal(root);
@@ -1040,7 +1037,7 @@ public final class CustomMenuManager {
                     modNode.setModulePath(me.getKey());
                     modNode.entries().addAll(entries);
                     ConfigModule unplacedMod = ModuleLinker.buildModule(
-                        me.getKey(), modNode.title(), "", me.getKey(), entries, safeHuds, List.of(), null
+                        me.getKey(), modNode.title(), "", me.getKey(), entries, hudIndex, List.of(), null
                     );
                     modNode.setModule(unplacedMod);
                     evaluatedModules.add(unplacedMod);
@@ -1110,45 +1107,201 @@ public final class CustomMenuManager {
         );
     }
 
-    private static final class CompiledModuleRule {
-        final CustomMenuLayout.ModuleRef ref;
-        final String location;
-        final String normalizedPattern;
+    private sealed abstract static class CompiledRuleBase permits CompiledModuleRule, CompiledHiddenRule {
+        final int order;
+        final String rawPattern;
         final String[] normalizedSegments;
         final boolean hasWildcard;
         final boolean unwrapInline;
+        final boolean simplePrefixUnwrap;
+        final Pattern rawGlob;
+        final Pattern strippedGlob;
+        final int wildcardSpecificity;
         boolean anyMatch = false;
-        final List<SettingEntry> matchedEntries = new ArrayList<>();
 
-        CompiledModuleRule(CustomMenuLayout.ModuleRef ref, String location) {
-            this(ref, ref.path(), location);
-        }
-
-        CompiledModuleRule(CustomMenuLayout.ModuleRef ref, String rawPattern, String location) {
-            this.ref = ref;
-            this.location = location;
-            this.normalizedPattern = rawPattern.trim();
-            this.hasWildcard = this.normalizedPattern.contains("*");
-            this.unwrapInline = isUnwrapWildcard(this.normalizedPattern);
-            this.normalizedSegments = normalizePathSegments(
-                this.unwrapInline ? stripTrailingDotStar(this.normalizedPattern) : this.normalizedPattern
-            );
+        CompiledRuleBase(String rawPattern, int order) {
+            this.order = order;
+            this.rawPattern = rawPattern.trim();
+            this.hasWildcard = this.rawPattern.contains("*");
+            this.unwrapInline = isUnwrapWildcard(this.rawPattern);
+            String basePattern = this.unwrapInline ? stripTrailingDotStar(this.rawPattern) : this.rawPattern;
+            this.simplePrefixUnwrap = this.unwrapInline && !basePattern.contains("*");
+            this.normalizedSegments = normalizePathSegments(basePattern);
+            if (this.hasWildcard && !this.simplePrefixUnwrap) {
+                this.rawGlob = compileGlob(this.rawPattern);
+                this.strippedGlob = compileGlob(stripSeparatorsPreserveDotsAndStars(this.rawPattern));
+                this.wildcardSpecificity = computeWildcardSpecificity(this.rawPattern);
+            } else {
+                this.rawGlob = null;
+                this.strippedGlob = null;
+                this.wildcardSpecificity = -1;
+            }
         }
     }
 
-    private static final class CompiledHiddenRule {
-        final String rawPath;
-        final String[] normalizedSegments;
-        final boolean hasWildcard;
-        boolean anyMatch = false;
+    private static final class CompiledModuleRule extends CompiledRuleBase {
+        final CustomMenuLayout.ModuleRef ref;
+        final String location;
+        final String normalizedPattern;
+        final List<SettingEntry> matchedEntries = new ArrayList<>();
 
-        CompiledHiddenRule(String rawPath) {
-            this.rawPath = rawPath.trim();
-            this.hasWildcard = this.rawPath.contains("*");
-            this.normalizedSegments = normalizePathSegments(
-                isUnwrapWildcard(this.rawPath) ? stripTrailingDotStar(this.rawPath) : this.rawPath
-            );
+        CompiledModuleRule(CustomMenuLayout.ModuleRef ref, String location, int order) {
+            this(ref, ref.path(), location, order);
         }
+
+        CompiledModuleRule(CustomMenuLayout.ModuleRef ref, String rawPattern, String location, int order) {
+            super(rawPattern, order);
+            this.ref = ref;
+            this.location = location;
+            this.normalizedPattern = this.rawPattern;
+        }
+    }
+
+    private static final class CompiledHiddenRule extends CompiledRuleBase {
+        final String rawPath;
+
+        CompiledHiddenRule(String rawPath, int order) {
+            super(rawPath, order);
+            this.rawPath = this.rawPattern;
+        }
+    }
+
+    private record MatchOutcome<T extends CompiledRuleBase>(T rule, int score) {}
+
+    private static final class RuleTrieNode<T extends CompiledRuleBase> {
+        Map<String, RuleTrieNode<T>> children;
+        List<T> rules;
+    }
+
+    private static final class RuleIndex<T extends CompiledRuleBase> {
+        private final RuleTrieNode<T> root = new RuleTrieNode<>();
+        private final Map<String, List<T>> wildcardByFirstSeg = new HashMap<>();
+        private final List<T> globalWildcards = new ArrayList<>();
+        private final boolean empty;
+        private final boolean hasWildcards;
+
+        RuleIndex(List<T> allRules) {
+            this.empty = allRules.isEmpty();
+            boolean wild = false;
+            for (T rule : allRules) {
+                if (rule.hasWildcard && !rule.simplePrefixUnwrap) {
+                    wild = true;
+                    if (rule.normalizedSegments.length > 0 && !firstRawSegmentContainsWildcard(rule.rawPattern)) {
+                        wildcardByFirstSeg.computeIfAbsent(rule.normalizedSegments[0], k -> new ArrayList<>(2)).add(rule);
+                    } else {
+                        globalWildcards.add(rule);
+                    }
+                } else if (rule.normalizedSegments.length > 0) {
+                    RuleTrieNode<T> cur = root;
+                    for (String seg : rule.normalizedSegments) {
+                        if (cur.children == null) cur.children = new HashMap<>(4);
+                        cur = cur.children.computeIfAbsent(seg, k -> new RuleTrieNode<>());
+                    }
+                    if (cur.rules == null) cur.rules = new ArrayList<>(1);
+                    cur.rules.add(rule);
+                }
+            }
+            this.hasWildcards = wild;
+        }
+
+        boolean hasWildcards() {
+            return hasWildcards;
+        }
+
+        MatchOutcome<T> findBest(
+            SettingEntry entry,
+            String[] setSegs,
+            String[] modSegs,
+            String strippedSetting,
+            String strippedModule
+        ) {
+            if (empty) return null;
+            T best = null;
+            int bestScore = -1;
+
+            // 1. O(depth) segment trie lookup for exact/prefix and simple prefix.* unwrap rules
+            if (setSegs.length > 0 && root.children != null) {
+                RuleTrieNode<T> cur = root;
+                for (int i = 0; i < setSegs.length; i++) {
+                    if (cur.children == null) break;
+                    cur = cur.children.get(setSegs[i]);
+                    if (cur == null) break;
+                    if (cur.rules != null) {
+                        int depth = i + 1;
+                        for (T rule : cur.rules) {
+                            int score;
+                            if (rule.simplePrefixUnwrap) {
+                                score = depth * 100 + 20;
+                            } else if (depth == setSegs.length) {
+                                score = depth * 100 + 50;
+                            } else if (depth == modSegs.length) {
+                                score = depth * 100 + 25;
+                            } else {
+                                score = depth * 100;
+                            }
+                            rule.anyMatch = true;
+                            if (score > bestScore || (score == bestScore && best != null && rule.order < best.order)) {
+                                bestScore = score;
+                                best = rule;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. General wildcard rules (bucketed by first segment + global)
+            if (hasWildcards) {
+                if (setSegs.length > 0) {
+                    List<T> bucket = wildcardByFirstSeg.get(setSegs[0]);
+                    if (bucket != null) {
+                        for (T rule : bucket) {
+                            int score = matchCompiledWildcard(rule, entry, strippedSetting, strippedModule);
+                            if (score > 0) {
+                                rule.anyMatch = true;
+                                if (score > bestScore || (score == bestScore && best != null && rule.order < best.order)) {
+                                    bestScore = score;
+                                    best = rule;
+                                }
+                            }
+                        }
+                    }
+                }
+                for (T rule : globalWildcards) {
+                    int score = matchCompiledWildcard(rule, entry, strippedSetting, strippedModule);
+                    if (score > 0) {
+                        rule.anyMatch = true;
+                        if (score > bestScore || (score == bestScore && best != null && rule.order < best.order)) {
+                            bestScore = score;
+                            best = rule;
+                        }
+                    }
+                }
+            }
+
+            return best != null ? new MatchOutcome<>(best, bestScore) : null;
+        }
+    }
+
+    private static <T extends CompiledRuleBase> RuleIndex<T> buildRuleIndex(List<T> rules) {
+        return new RuleIndex<>(rules);
+    }
+
+    private static int matchCompiledWildcard(
+        CompiledRuleBase rule,
+        SettingEntry entry,
+        String strippedSetting,
+        String strippedModule
+    ) {
+        if (rule.rawGlob == null) return -1;
+        if (rule.rawGlob.matcher(entry.settingPath()).matches()
+            || rule.rawGlob.matcher(entry.modulePath()).matches()
+            || (rule.strippedGlob != null && (
+                rule.strippedGlob.matcher(strippedSetting).matches()
+                || rule.strippedGlob.matcher(strippedModule).matches()
+            ))) {
+            return rule.wildcardSpecificity;
+        }
+        return -1;
     }
 
     private static boolean isUnwrapWildcard(String pattern) {
@@ -1171,7 +1324,7 @@ public final class CustomMenuManager {
         if (sec == null || sec.items == null) return;
         for (CustomMenuLayout.ExplicitItem item : sec.items) {
             if (item instanceof CustomMenuLayout.ModuleRef ref) {
-                CompiledModuleRule compiled = new CompiledModuleRule(ref, location);
+                CompiledModuleRule compiled = new CompiledModuleRule(ref, location, out.size());
                 out.add(compiled);
                 byRef.put(ref, compiled);
             } else if (item instanceof CustomMenuLayout.ModuleDef def) {
@@ -1179,7 +1332,7 @@ public final class CustomMenuManager {
                 String defLocation = location + " \u203A " + def.title();
                 for (String path : def.settings()) {
                     if (path == null || path.isBlank()) continue;
-                    CompiledModuleRule compiled = new CompiledModuleRule(null, path, defLocation);
+                    CompiledModuleRule compiled = new CompiledModuleRule(null, path, defLocation, out.size());
                     out.add(compiled);
                     defRules.add(compiled);
                 }
@@ -1194,7 +1347,7 @@ public final class CustomMenuManager {
         CustomMenuLayout.ExplicitSection topSec,
         Map<CustomMenuLayout.ModuleRef, CompiledModuleRule> ruleByRef,
         Map<CustomMenuLayout.ModuleDef, List<CompiledModuleRule>> rulesByDef,
-        List<HudWidget> scopedHuds,
+        ModuleLinker.HudIndex hudIndex,
         int fallbackAccent,
         List<SettingEntry> sectionEntriesOut,
         List<ConfigModule> modulesOut
@@ -1212,7 +1365,7 @@ public final class CustomMenuManager {
                     pendingInline = null;
                 }
                 SettingTreeBuilder.SectionNode subNode = buildExplicitSubNode(
-                    sub.section(), ruleByRef, rulesByDef, scopedHuds, keyBase, 0, fallbackAccent, sectionEntriesOut, modulesOut
+                    sub.section(), ruleByRef, rulesByDef, hudIndex, keyBase, 0, fallbackAccent, sectionEntriesOut, modulesOut
                 );
                 if (subNode != null && hasVisibleContent(subNode)) {
                     roots.add(subNode);
@@ -1224,7 +1377,7 @@ public final class CustomMenuManager {
                     pendingInline = null;
                 }
                 SettingTreeBuilder.SectionNode modNode = buildModuleDefNode(
-                    def, rulesByDef.get(def), scopedHuds, keyBase, 0, fallbackAccent, sectionEntriesOut, modulesOut
+                    def, rulesByDef.get(def), hudIndex, keyBase, 0, fallbackAccent, sectionEntriesOut, modulesOut
                 );
                 if (modNode != null) {
                     roots.add(modNode);
@@ -1250,7 +1403,7 @@ public final class CustomMenuManager {
                         roots.add(pendingInline);
                         pendingInline = null;
                     }
-                    roots.addAll(buildModuleRefNodes(rule, keyBase, 0, scopedHuds, modulesOut));
+                    roots.addAll(buildModuleRefNodes(rule, keyBase, 0, hudIndex, modulesOut));
                 }
             }
         }
@@ -1266,7 +1419,7 @@ public final class CustomMenuManager {
         CustomMenuLayout.ExplicitSection sec,
         Map<CustomMenuLayout.ModuleRef, CompiledModuleRule> ruleByRef,
         Map<CustomMenuLayout.ModuleDef, List<CompiledModuleRule>> rulesByDef,
-        List<HudWidget> scopedHuds,
+        ModuleLinker.HudIndex hudIndex,
         String keyPath,
         int depth,
         int parentAccent,
@@ -1281,14 +1434,14 @@ public final class CustomMenuManager {
             String childKey = keyPath + "\u001F" + (idx++);
             if (item instanceof CustomMenuLayout.SubsectionRef sub) {
                 SettingTreeBuilder.SectionNode childNode = buildExplicitSubNode(
-                    sub.section(), ruleByRef, rulesByDef, scopedHuds, childKey, depth + 1, accent, sectionEntriesOut, modulesOut
+                    sub.section(), ruleByRef, rulesByDef, hudIndex, childKey, depth + 1, accent, sectionEntriesOut, modulesOut
                 );
                 if (childNode != null && hasVisibleContent(childNode)) {
                     node.addOrderedChild(childNode);
                 }
             } else if (item instanceof CustomMenuLayout.ModuleDef def) {
                 SettingTreeBuilder.SectionNode modNode = buildModuleDefNode(
-                    def, rulesByDef.get(def), scopedHuds, childKey, depth + 1, accent, sectionEntriesOut, modulesOut
+                    def, rulesByDef.get(def), hudIndex, childKey, depth + 1, accent, sectionEntriesOut, modulesOut
                 );
                 if (modNode != null) {
                     node.addOrderedChild(modNode);
@@ -1303,7 +1456,7 @@ public final class CustomMenuManager {
                         node.addOrderedEntry(e);
                     }
                 } else {
-                    for (SettingTreeBuilder.SectionNode mNode : buildModuleRefNodes(rule, childKey, depth + 1, scopedHuds, modulesOut)) {
+                    for (SettingTreeBuilder.SectionNode mNode : buildModuleRefNodes(rule, childKey, depth + 1, hudIndex, modulesOut)) {
                         node.addOrderedChild(mNode);
                     }
                 }
@@ -1326,7 +1479,7 @@ public final class CustomMenuManager {
     private static SettingTreeBuilder.SectionNode buildModuleDefNode(
         CustomMenuLayout.ModuleDef def,
         List<CompiledModuleRule> rules,
-        List<HudWidget> scopedHuds,
+        ModuleLinker.HudIndex hudIndex,
         String keyPath,
         int depth,
         int fallbackAccent,
@@ -1352,7 +1505,7 @@ public final class CustomMenuManager {
             def.description(),
             primaryPath,
             entries,
-            scopedHuds,
+            hudIndex,
             def.huds(),
             def.togglePath()
         );
@@ -1397,7 +1550,7 @@ public final class CustomMenuManager {
         CompiledModuleRule rule,
         String keyPrefix,
         int depth,
-        List<HudWidget> scopedHuds,
+        ModuleLinker.HudIndex hudIndex,
         List<ConfigModule> modulesOut
     ) {
         Map<String, List<SettingEntry>> byModule = new LinkedHashMap<>();
@@ -1420,7 +1573,7 @@ public final class CustomMenuManager {
             node.setModulePath(only.getKey());
             node.entries().addAll(entries);
             ConfigModule module = ModuleLinker.buildModule(
-                only.getKey(), title, "", only.getKey(), entries, scopedHuds, List.of(), null
+                only.getKey(), title, "", only.getKey(), entries, hudIndex, List.of(), null
             );
             node.setModule(module);
             modulesOut.add(module);
@@ -1453,7 +1606,7 @@ public final class CustomMenuManager {
                 child.setModulePath(me.getKey());
                 child.entries().addAll(entries);
                 ConfigModule childMod = ModuleLinker.buildModule(
-                    me.getKey(), child.title(), "", me.getKey(), entries, scopedHuds, List.of(), null
+                    me.getKey(), child.title(), "", me.getKey(), entries, hudIndex, List.of(), null
                 );
                 child.setModule(childMod);
                 modulesOut.add(childMod);
@@ -1480,7 +1633,7 @@ public final class CustomMenuManager {
             node.setModulePath(me.getKey());
             node.entries().addAll(entries);
             ConfigModule module = ModuleLinker.buildModule(
-                me.getKey(), node.title(), "", me.getKey(), entries, scopedHuds, List.of(), null
+                me.getKey(), node.title(), "", me.getKey(), entries, hudIndex, List.of(), null
             );
             node.setModule(module);
             modulesOut.add(module);
@@ -1661,11 +1814,22 @@ public final class CustomMenuManager {
 
     private static String[] normalizePathSegments(String path) {
         if (path == null || path.isBlank()) return new String[0];
-        String[] raw = path.split("\\.");
-        List<String> out = new ArrayList<>(raw.length);
-        for (String seg : raw) {
-            String n = normalizeSegment(seg);
-            if (!n.isEmpty()) out.add(n);
+        int len = path.length();
+        List<String> out = new ArrayList<>(5);
+        StringBuilder sb = new StringBuilder(24);
+        for (int i = 0; i < len; i++) {
+            char c = path.charAt(i);
+            if (c == '.') {
+                if (!sb.isEmpty()) {
+                    out.add(sb.toString());
+                    sb.setLength(0);
+                }
+            } else if (Character.isLetterOrDigit(c)) {
+                sb.append(Character.toLowerCase(c));
+            }
+        }
+        if (!sb.isEmpty()) {
+            out.add(sb.toString());
         }
         return out.toArray(new String[0]);
     }
@@ -1693,11 +1857,7 @@ public final class CustomMenuManager {
         return sb.toString();
     }
 
-    public static boolean globMatch(String pattern, String value) {
-        if (pattern == null || value == null || pattern.isBlank()) return false;
-        if (!pattern.contains("*")) {
-            return pattern.equalsIgnoreCase(value);
-        }
+    public static Pattern compileGlob(String pattern) {
         StringBuilder regex = new StringBuilder("^");
         for (int i = 0; i < pattern.length(); i++) {
             char c = pattern.charAt(i);
@@ -1708,6 +1868,14 @@ public final class CustomMenuManager {
             }
         }
         regex.append("$");
-        return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE).matcher(value).matches();
+        return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE);
+    }
+
+    public static boolean globMatch(String pattern, String value) {
+        if (pattern == null || value == null || pattern.isBlank()) return false;
+        if (!pattern.contains("*")) {
+            return pattern.equalsIgnoreCase(value);
+        }
+        return compileGlob(pattern).matcher(value).matches();
     }
 }

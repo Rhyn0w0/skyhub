@@ -3,11 +3,17 @@ package dev.uniconfig.api;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * Normalized representation of a single setting across mods.
  */
 public final class SettingEntry {
+    private static final Pattern SUBCATEGORY_SPLIT = Pattern.compile("(?:\\s+[/\u203A>]\\s+|\\s*[\u203A>]\\s*)");
+    private static final Pattern CAMEL_LOWER_UPPER = Pattern.compile("([a-z0-9])([A-Z])");
+    private static final Pattern CAMEL_ACRONYM = Pattern.compile("([A-Z]+)([A-Z][a-z])");
+    private static final Pattern NON_ALNUM = Pattern.compile("[^a-z0-9]+");
+    private static final Pattern LETTER_TO_DIGIT = Pattern.compile("(?<=[A-Za-z][a-z])(?=[0-9])");
     private final String id;
     private final String modId;
     private final String modName;
@@ -75,18 +81,32 @@ public final class SettingEntry {
 
     public static String slugifySegment(String raw) {
         if (raw == null || raw.isBlank()) return "";
-        String cleaned = raw.replaceAll("§.", "").trim();
+        String cleaned = stripMcFormatting(raw);
         // Split camelCase / PascalCase into snake_case (e.g. secretWaypoints -> secret_waypoints)
-        String spaced = cleaned
-            .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
-            .replaceAll("([A-Z]+)([A-Z][a-z])", "$1_$2")
+        String spaced = CAMEL_ACRONYM.matcher(CAMEL_LOWER_UPPER.matcher(cleaned).replaceAll("$1_$2"))
+            .replaceAll("$1_$2")
             .toLowerCase(Locale.ROOT);
-        String slug = spaced.replaceAll("[^a-z0-9]+", "_");
+        String slug = NON_ALNUM.matcher(spaced).replaceAll("_");
         int start = 0;
         int end = slug.length();
         while (start < end && slug.charAt(start) == '_') start++;
         while (end > start && slug.charAt(end - 1) == '_') end--;
         return slug.substring(start, end);
+    }
+
+    private static String stripMcFormatting(String raw) {
+        if (raw.indexOf('\u00A7') < 0) return raw.trim();
+        StringBuilder out = new StringBuilder(raw.length());
+        int len = raw.length();
+        for (int i = 0; i < len; i++) {
+            char c = raw.charAt(i);
+            if (c == '\u00A7' && i + 1 < len) {
+                i++;
+                continue;
+            }
+            out.append(c);
+        }
+        return out.toString().trim();
     }
 
     /**
@@ -108,7 +128,7 @@ public final class SettingEntry {
         }
 
         if (subcategory != null && !subcategory.isBlank()) {
-            String[] parts = subcategory.split("(?:\\s+[/\u203A>]\\s+|\\s*[\u203A>]\\s*)");
+            String[] parts = SUBCATEGORY_SPLIT.split(subcategory);
             for (String p : parts) {
                 java.util.List<String> subSegs = extractCanonicalSegments(modSeg, p);
                 // Skip prefix overlap with already-added category segments (e.g. "dungeons.devices" under "dungeons")
@@ -197,7 +217,7 @@ public final class SettingEntry {
      */
     public String leafContext() {
         if (subcategory != null && !subcategory.isBlank()) {
-            String[] parts = subcategory.split("(?:\\s+[/\u203A>]\\s+|\\s*[\u203A>]\\s*)");
+            String[] parts = SUBCATEGORY_SPLIT.split(subcategory);
             for (int i = parts.length - 1; i >= 0; i--) {
                 String p = parts[i].trim();
                 if (!p.isBlank() && !GENERIC_CONTEXT_NAMES.contains(p.toLowerCase(Locale.ROOT))) {
@@ -457,15 +477,13 @@ public final class SettingEntry {
             return "";
         }
         // Strip MC formatting codes (§x)
-        String cleaned = raw.replaceAll("§.", "").trim();
+        String cleaned = stripMcFormatting(raw);
         if (cleaned.contains(" ")) {
             return cleaned;
         }
-        String spaced = cleaned
-            .replace('_', ' ')
-            .replace('-', ' ')
-            .replaceAll("([a-z0-9])([A-Z])", "$1 $2")
-            .replaceAll("(?<=[A-Za-z][a-z])(?=[0-9])", " ");
+        String spaced = LETTER_TO_DIGIT.matcher(
+            CAMEL_LOWER_UPPER.matcher(cleaned.replace('_', ' ').replace('-', ' ')).replaceAll("$1 $2")
+        ).replaceAll(" ");
         StringBuilder out = new StringBuilder(spaced.length());
         boolean capNext = true;
         for (int i = 0; i < spaced.length(); i++) {

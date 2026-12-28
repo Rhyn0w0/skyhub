@@ -493,4 +493,42 @@ class CustomMenuManagerTest {
         assertEquals(scoreNode.module(), res.moduleForHud(scoreHud));
         assertEquals(simonNode.module(), res.moduleForHud(simonHud));
     }
+
+    @Test
+    void evaluateFullWithLargeDatasetAndBundledDefaultLayoutStaysFast() {
+        CustomMenuLayout layout = CustomMenuManager.defaultLayout();
+        assertTrue(layout.hasContent());
+
+        String[] mods = { "skyhanni", "skyblocker", "odin", "sbo", "feesh", "stella", "dungeonsguide" };
+        String[] cats = { "Dungeons", "Mining", "Farming", "Fishing", "Slayer", "Garden", "Crimson Isle", "GUI" };
+        List<SettingEntry> settings = new java.util.ArrayList<>(4000);
+        List<HudWidget> huds = new java.util.ArrayList<>(300);
+
+        for (int i = 0; i < 4000; i++) {
+            String mod = mods[i % mods.length];
+            String cat = cats[(i / mods.length) % cats.length];
+            String sub = "Feature " + ((i / 10) % 40);
+            settings.add(setting(mod + ":perf_" + i, mod, mod, cat, sub, i % 10 == 0 ? "Enabled" : ("Option " + (i % 10))));
+        }
+        for (int i = 0; i < 300; i++) {
+            String mod = mods[i % mods.length];
+            huds.add(HudWidget.builder()
+                .id(mod + ":hud_" + i)
+                .modId(mod)
+                .modName(mod)
+                .name("Feature " + (i % 40) + " — Position")
+                .category("HUD")
+                .position(() -> 0, () -> 0, x -> {}, y -> {})
+                .build());
+        }
+
+        // Warm up JIT once, then measure
+        CustomMenuManager.evaluateFull(layout, settings, List.of(), huds, true);
+        long startNs = System.nanoTime();
+        var res = CustomMenuManager.evaluateFull(layout, settings, List.of(), huds, true);
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+
+        assertFalse(res.sections().isEmpty());
+        assertTrue(elapsedMs < 500, "Expected evaluateFull on 4,000 settings + 300 HUDs to finish quickly, took " + elapsedMs + "ms");
+    }
 }

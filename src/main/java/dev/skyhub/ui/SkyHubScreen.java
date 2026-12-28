@@ -13,7 +13,6 @@ import dev.uniconfig.api.HudWidget;
 import dev.uniconfig.api.SettingEntry;
 import dev.uniconfig.api.SettingType;
 import dev.uniconfig.runtime.ModEntry;
-import dev.uniconfig.runtime.UnifiedRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -43,6 +42,7 @@ public final class SkyHubScreen extends Screen {
     private static final int DETAIL_BANNER_H = 34;
     private static final int DROPDOWN_ROW_H = 20;
     private static final int DROPDOWN_MAX_VISIBLE = 12;
+    private static final Pattern NEWLINES = Pattern.compile("\\s*[\\r\\n]+\\s*");
 
     private final Screen parent;
     private final String versionLabel = skyHubVersionLabel();
@@ -74,6 +74,9 @@ public final class SkyHubScreen extends Screen {
     private List<SettingTreeBuilder.SectionNode> sectionRoots = List.of();
     private List<SettingTreeBuilder.VisibleRow> visibleRows = List.of();
     private int totalRowsHeight = 0;
+    private int sectionModuleCount = 0;
+    private boolean sectionHasCollapsible = false;
+    private boolean allSectionsExpanded = false;
 
     // Scroll state
     private double sidebarScroll = 0;
@@ -233,41 +236,16 @@ public final class SkyHubScreen extends Screen {
     }
 
     private void rebuildFilteredViews(boolean resetExpansion) {
-        UnifiedRegistry reg = SkyHubRegistry.INSTANCE;
-        SkyHubConfig cfg = SkyHubConfig.get();
-
-        activeCustomMenu = cfg.hasCustomMenu()
-            ? CustomMenuManager.getInstance().findByFileName(cfg.customMenuFile())
-            : null;
-
-        // Build visible mods list (enabled mods only, favorited mods pinned to top)
-        List<ModEntry> modsOut = new ArrayList<>();
-        for (ModEntry m : reg.mods()) {
-            if (!cfg.isModEnabled(m.modId())) continue;
-            modsOut.add(m);
-        }
-        modsOut.sort(Comparator
-            .comparing((ModEntry m) -> !cfg.isModFavorite(m.modId()))
-            .thenComparing((ModEntry m) -> m.settingCount() == 0 && m.hudWidgetCount() == 0)
-            .thenComparingInt(m -> ModCatalog.sortPriority(m.modId()))
-            .thenComparing(ModEntry::displayName, String.CASE_INSENSITIVE_ORDER));
-        visibleMods = modsOut;
+        SkyHubRegistry.EvaluatedMenuSnapshot snapshot = SkyHubRegistry.evaluatedMenu();
+        activeCustomMenu = snapshot.activeCustomMenu();
+        visibleMods = snapshot.visibleMods();
 
         if (scopedModId != null && visibleMods.stream().noneMatch(m -> m.modId().equals(scopedModId))) {
             scopedModId = null;
         }
 
-        // Collect all enabled-mod settings & HUD widgets once
-        List<SettingEntry> scopedSettings = new ArrayList<>();
-        for (SettingEntry s : reg.settings()) {
-            if (!cfg.isModEnabled(s.modId())) continue;
-            scopedSettings.add(s);
-        }
-        List<HudWidget> scopedHuds = new ArrayList<>();
-        for (HudWidget w : reg.hudWidgets()) {
-            if (!cfg.isModEnabled(w.modId())) continue;
-            scopedHuds.add(w);
-        }
+        List<SettingEntry> scopedSettings = snapshot.enabledSettings();
+        List<HudWidget> scopedHuds = snapshot.enabledHuds();
         scopedTotalSettings = scopedSettings.size();
 
         String query = searchBox != null ? searchBox.getValue().trim() : "";
@@ -320,13 +298,7 @@ public final class SkyHubScreen extends Screen {
             }
         } else {
             visibleScopedCategories = List.of();
-            var baseLayout = activeCustomMenu != null
-                ? activeCustomMenu.layout()
-                : CustomMenuManager.defaultLayout();
-            var layoutToUse = CustomMenuManager.applyOverrides(baseLayout, cfg.moduleOverrides());
-            CustomMenuManager.EvaluationResult eval = CustomMenuManager.evaluateFull(
-                layoutToUse, scopedSettings, visibleMods, scopedHuds, CustomMenuManager.isDebugLaunch()
-            );
+            CustomMenuManager.EvaluationResult eval = snapshot.evaluation();
             hiddenSettingIds = eval.hiddenSettingIds();
             List<CustomMenuManager.EvaluatedSection> evaluated = eval.sections();
             if (activeCustomMenu == null) {
@@ -355,15 +327,31 @@ public final class SkyHubScreen extends Screen {
         }
 
         if (resetExpansion) {
-            expandedSections.clear();
-            if (sectionRoots.size() <= 3) {
-                for (var root : sectionRoots) {
-                    if (!root.isModule()) {
-                        expandedSections.add(root.key());
-                    }
+            resetDefaultExpansion();
+        }
+        rebuildVisibleRows();
+    }
+
+    private void resetDefaultExpansion() {
+        expandedSections.clear();
+        if (sectionRoots.size() <= 3) {
+            for (var root : sectionRoots) {
+                if (!root.isModule()) {
+                    expandedSections.add(root.key());
                 }
             }
         }
+    }
+
+    private void selectCustomSection(CustomMenuManager.EvaluatedSection sec) {
+        selectedCustomSectionId = sec.id();
+        if (isSearching()) {
+            searchBox.setValue("");
+        }
+        listScroll = 0;
+        filteredSettings = sec.entries();
+        sectionRoots = sec.roots();
+        resetDefaultExpansion();
         rebuildVisibleRows();
     }
 
@@ -408,10 +396,17 @@ public final class SkyHubScreen extends Screen {
             }
         }
         totalRowsHeight = total;
+        sectionModuleCount = countModules(sectionRoots);
+        sectionHasCollapsible = computeHasCollapsibleSections();
+        allSectionsExpanded = sectionHasCollapsible && computeAreAllSectionsExpanded();
         clampScrolls();
     }
 
     private boolean areAllSectionsExpanded() {
+        return allSectionsExpanded;
+    }
+
+    private boolean computeAreAllSectionsExpanded() {
         if (sectionRoots.isEmpty()) return false;
         Set<String> allKeys = new HashSet<>();
         for (SettingTreeBuilder.SectionNode root : sectionRoots) {
@@ -434,12 +429,22 @@ public final class SkyHubScreen extends Screen {
     }
 
     private boolean hasCollapsibleSections() {
+        return sectionHasCollapsible;
+    }
+
+    private boolean computeHasCollapsibleSections() {
         for (SettingTreeBuilder.SectionNode root : sectionRoots) {
             if ((!root.hideHeader() && root.hasExpandableBody()) || !root.children().isEmpty()) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static String flattenNewlines(String text) {
+        if (text == null || text.isEmpty()) return "";
+        if (text.indexOf('\n') < 0 && text.indexOf('\r') < 0) return text;
+        return NEWLINES.matcher(text).replaceAll(" ");
     }
 
     private void collectAllKeys(SettingTreeBuilder.SectionNode node, Set<String> out) {
@@ -976,14 +981,14 @@ public final class SkyHubScreen extends Screen {
             subtitle = String.join("  ·  ", counts) + (selectedMod == null ? "" : " in " + selectedMod.displayName());
         } else if (selectedMod != null) {
             title = selectedMod.displayName();
-            int modCount = countModules(sectionRoots);
+            int modCount = sectionModuleCount;
             subtitle = (modCount > 0 ? modCount + (modCount == 1 ? " module \u00B7 " : " modules \u00B7 ") : "")
                 + selectedMod.settingCount() + " settings"
                 + (selectedMod.hudWidgetCount() > 0 ? " \u00B7 " + selectedMod.hudWidgetCount() + " HUDs" : "");
         } else {
             CustomMenuManager.EvaluatedSection sec = findSelectedCustomSection();
             title = sec != null ? sec.title() : (activeCustomMenu != null ? activeCustomMenu.displayName() : "SkyHub");
-            int modCount = countModules(sectionRoots);
+            int modCount = sectionModuleCount;
             String defaultSub = (modCount > 0 ? modCount + (modCount == 1 ? " module \u00B7 " : " modules \u00B7 ") : "")
                 + filteredSettings.size() + " settings"
                 + (activeCustomMenu != null ? " \u00B7 " + activeCustomMenu.displayName() : "");
@@ -1087,7 +1092,7 @@ public final class SkyHubScreen extends Screen {
             return node.modulePath();
         }
         if (!mod.description().isBlank()) {
-            return mod.description().replaceAll("\\s*[\\r\\n]+\\s*", " ");
+            return flattenNewlines(mod.description());
         }
         int extraCount = node.expandableEntries().size() + node.children().size();
         List<String> parts = new ArrayList<>(2);
@@ -1333,7 +1338,7 @@ public final class SkyHubScreen extends Screen {
 
         if (notice.detail() != null && !notice.detail().isBlank()) {
             int maxDetailW = Math.max(60, w - (curX - x) - actionAreaW - 8);
-            String cleanDetail = notice.detail().replaceAll("\\s*[\\r\\n]+\\s*", " ");
+            String cleanDetail = flattenNewlines(notice.detail());
             drawResultText(g, SkyHubTheme.truncate(font, cleanDetail, maxDetailW), curX, y + 20, SkyHubTheme.TEXT_MUTED);
         }
 
@@ -1360,6 +1365,10 @@ public final class SkyHubScreen extends Screen {
     }
 
     private static int controlWidth(SettingEntry entry, int w) {
+        return controlWidth(entry, w, entry.isModified());
+    }
+
+    private static int controlWidth(SettingEntry entry, int w, boolean modified) {
         int controlAreaW = switch (entry.type()) {
             case BOOLEAN -> 44;
             case COLOR -> 78;
@@ -1367,7 +1376,7 @@ public final class SkyHubScreen extends Screen {
             case ENUM, STRING -> fieldWidth(w);
             case INT, FLOAT, DOUBLE -> sliderWidth(w) + 38;
         };
-        if (entry.isModified()) controlAreaW += 23;
+        if (modified) controlAreaW += 23;
         return controlAreaW;
     }
 
@@ -1420,7 +1429,8 @@ public final class SkyHubScreen extends Screen {
         if (selected) g.fill(x, y + 1, x + 3, y + h - 1, SkyHubTheme.ACCENT_CYAN);
 
         int curX = x + 10;
-        int controlAreaW = controlWidth(entry, w);
+        boolean modified = entry.isModified();
+        int controlAreaW = controlWidth(entry, w, modified);
         int titleX = curX;
         String detail = isSearching() ? entry.modName() + "  /  " + entry.breadcrumb() : entry.description();
         int titleY = detail.isBlank() ? (y + (h - font.lineHeight) / 2 + 1) : (y + 6);
@@ -1439,7 +1449,7 @@ public final class SkyHubScreen extends Screen {
         // Description line (if present; flatten newlines so they don't render as missing-glyph boxes)
         if (!detail.isBlank()) {
             int descMaxW = w - (curX - x) - controlAreaW - 14;
-            String singleLineDesc = detail.replaceAll("\\s*[\\r\\n]+\\s*", " ");
+            String singleLineDesc = flattenNewlines(detail);
             drawResultText(g, SkyHubTheme.truncate(font, singleLineDesc, descMaxW), curX, y + 20, SkyHubTheme.TEXT_MUTED);
         }
 
@@ -1447,7 +1457,7 @@ public final class SkyHubScreen extends Screen {
         int ctrlRight = x + w - 8;
         int ctrlY = y + (h - 20) / 2;
 
-        if (entry.isModified()) {
+        if (modified) {
             int resetX = ctrlRight - 18;
             boolean rHov = mouseX >= resetX && mouseX <= resetX + 18 && mouseY >= ctrlY && mouseY <= ctrlY + 20;
             SkyHubTheme.drawPill(g, font, resetX, ctrlY, 18, 20, "\u21BA",
@@ -1680,12 +1690,7 @@ public final class SkyHubScreen extends Screen {
                 for (int i = 0; i < customSections.size(); i++) {
                     CustomMenuManager.EvaluatedSection sec = customSections.get(i);
                     if (my >= y && my < y + SIDEBAR_ROW_H - 2) {
-                        selectedCustomSectionId = sec.id();
-                        if (isSearching()) {
-                            searchBox.setValue("");
-                        }
-                        listScroll = 0;
-                        rebuildFilteredViews(true);
+                        selectCustomSection(sec);
                         return true;
                     }
                     y += SIDEBAR_ROW_H;

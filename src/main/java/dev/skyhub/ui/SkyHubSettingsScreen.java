@@ -43,7 +43,7 @@ public final class SkyHubSettingsScreen extends Screen {
 
     @Override
     protected void init() {
-        CustomMenuManager.getInstance().reload();
+        CustomMenuManager.getInstance().ensureInitialized();
         SkyHubRegistry.INSTANCE.ensureInitialized();
 
         int left = (width - FULL_WIDTH) / 2;
