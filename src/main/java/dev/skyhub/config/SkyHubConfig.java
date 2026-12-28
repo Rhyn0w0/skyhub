@@ -33,6 +33,15 @@ public final class SkyHubConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Set<String> DEFAULT_ENABLED_MODS = loadDefaultEnabledMods();
     private static SkyHubConfig instance = new SkyHubConfig();
+    private static long stateVersion = 0L;
+
+    public static long stateVersion() {
+        return stateVersion;
+    }
+
+    private static void bumpStateVersion() {
+        stateVersion++;
+    }
 
     public record ModuleOverride(
         String path,
@@ -118,6 +127,7 @@ public final class SkyHubConfig {
         Path path = configPath();
         if (!Files.exists(path)) {
             instance = new SkyHubConfig();
+            bumpStateVersion();
             return;
         }
         try {
@@ -127,6 +137,7 @@ public final class SkyHubConfig {
             SkyHubClient.LOGGER.warn("[SkyHub] Could not read skyhub.json, using defaults: {}", t.toString());
             instance = new SkyHubConfig();
         }
+        bumpStateVersion();
     }
 
     static SkyHubConfig fromJson(String json) {
@@ -214,6 +225,7 @@ public final class SkyHubConfig {
                 disabledMods.remove(modId);
             }
         }
+        bumpStateVersion();
     }
 
     public boolean toggleModEnabled(String modId) {
@@ -242,6 +254,7 @@ public final class SkyHubConfig {
         } else {
             favoriteMods.remove(modId);
         }
+        bumpStateVersion();
     }
 
     public boolean toggleModFavorite(String modId) {
@@ -271,6 +284,7 @@ public final class SkyHubConfig {
             }
         }
         moduleOverrides.add(new ModuleOverride(cleanPath, section.trim(), cleanSubs, false));
+        bumpStateVersion();
     }
 
     public void hideModuleOverride(String path) {
@@ -278,17 +292,23 @@ public final class SkyHubConfig {
         String cleanPath = path.trim();
         removeModuleOverride(cleanPath);
         moduleOverrides.add(new ModuleOverride(cleanPath, "", List.of(), true));
+        bumpStateVersion();
     }
 
     public boolean removeModuleOverride(String path) {
         if (path == null || path.isBlank()) return false;
         String target = normalizeOverrideKey(path);
-        return moduleOverrides.removeIf(ov -> normalizeOverrideKey(ov.path()).equals(target));
+        boolean removed = moduleOverrides.removeIf(ov -> normalizeOverrideKey(ov.path()).equals(target));
+        if (removed) bumpStateVersion();
+        return removed;
     }
 
     public int clearModuleOverrides() {
         int count = moduleOverrides.size();
-        moduleOverrides.clear();
+        if (count > 0) {
+            moduleOverrides.clear();
+            bumpStateVersion();
+        }
         return count;
     }
 
@@ -305,7 +325,11 @@ public final class SkyHubConfig {
     }
 
     public void setCustomMenuFile(String customMenuFile) {
-        this.customMenuFile = customMenuFile == null ? "" : customMenuFile.trim();
+        String next = customMenuFile == null ? "" : customMenuFile.trim();
+        if (!next.equals(this.customMenuFile)) {
+            this.customMenuFile = next;
+            bumpStateVersion();
+        }
     }
 
     public boolean hasCustomMenu() {

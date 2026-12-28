@@ -279,7 +279,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
             .thenComparing(HudWidget::name, String.CASE_INSENSITIVE_ORDER));
         visibleWidgets = filtered;
         modulesByHudId = SkyHubRegistry.modulesByHudId();
-        widgetIndex = new HudSearchIndex(visibleWidgets);
+        widgetIndex = null;
         filterWidgetList();
 
         computeToolbarLayout();
@@ -310,8 +310,17 @@ public final class UnifiedHudCanvasScreen extends Screen {
         } else if (linkedWidget != null) {
             widgetMatches = visibleWidgets.contains(linkedWidget) ? List.of(linkedWidget) : List.of();
         } else {
-            widgetMatches = widgetQuery.isBlank() ? visibleWidgets : widgetIndex.search(
-                new FuzzySearchIndex.FilterOptions(widgetQuery, null, null, SkyHubConfig.get().favoriteMods()), HudSearchIndex.Surface.EDITOR);
+            if (widgetQuery.isBlank()) {
+                widgetMatches = visibleWidgets;
+            } else {
+                if (widgetIndex == null) {
+                    widgetIndex = new HudSearchIndex(visibleWidgets);
+                }
+                widgetMatches = widgetIndex.search(
+                    new FuzzySearchIndex.FilterOptions(widgetQuery, null, null, SkyHubConfig.get().favoriteMods()),
+                    HudSearchIndex.Surface.EDITOR
+                );
+            }
         }
         listScroll = 0;
         if (selectedWidget != null) {
