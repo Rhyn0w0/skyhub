@@ -510,7 +510,7 @@ public final class SkyHubScreen extends Screen {
         closeInlineStringEditor(true);
         editingStringEntry = entry;
         inlineStringBox = new EditBox(font, x, y, w, 18, Component.literal(entry.name()));
-        inlineStringBox.setMaxLength(256);
+        inlineStringBox.setMaxLength(512);
         inlineStringBox.setValue(entry.getStringValue());
         addRenderableWidget(inlineStringBox);
         setFocused(inlineStringBox);
@@ -1506,7 +1506,7 @@ public final class SkyHubScreen extends Screen {
                     inlineStringBox.setY(ctrlY + 1);
                     inlineStringBox.setWidth(bw);
                 } else {
-                    String preview = entry.getStringValue();
+                    String preview = entry.isSecret() ? entry.formattedValue() : entry.getStringValue();
                     if (preview.isEmpty()) preview = "(empty)";
                     SkyHubTheme.drawPill(g, font, bx, ctrlY, bw, 20,
                         SkyHubTheme.truncate(font, preview, bw - 10),
@@ -1629,7 +1629,7 @@ public final class SkyHubScreen extends Screen {
 
         int fx = panelX + panelW - 158;
         int fy = panelY + panelH - FOOTER_H + 4;
-        if (button == 0 && my >= fy && my < fy + 18 && mx >= fx && mx < fx + 152) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && my >= fy && my < fy + 18 && mx >= fx && mx < fx + 152) {
             closeInlineStringEditor(true);
             if (mx < fx + 78) minecraft.gui.setScreen(parent instanceof SkyHubSettingsScreen ? parent : new SkyHubSettingsScreen(this));
             else if (mx >= fx + 82) openHudEditor();
@@ -1778,7 +1778,7 @@ public final class SkyHubScreen extends Screen {
                 if (my >= y && my < y + rowH && mx >= rx && mx <= rx + rw) {
                     if (row instanceof SettingTreeBuilder.SectionHeaderRow hdr) {
                         closeInlineStringEditor(true);
-                        if (button != 0) return false;
+                        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false;
                         SettingTreeBuilder.SectionNode node = hdr.node();
                         ConfigModule mod = node.module();
                         if (mod != null) {
@@ -1816,14 +1816,14 @@ public final class SkyHubScreen extends Screen {
                         return true;
                     } else if (row instanceof SettingTreeBuilder.NoticeItemRow noticeRow) {
                         closeInlineStringEditor(true);
-                        if (noticeRow.widget() != null && button == 0) {
+                        if (noticeRow.widget() != null && button == InputConstants.MOUSE_BUTTON_LEFT) {
                             selectedResult = visibleRows.indexOf(noticeRow);
                             openHudResult(noticeRow.widget());
                             return true;
                         }
                         return handleNoticeRowClick(noticeRow.notice(), rx, y, rw, rowH, mx, my, button);
                     } else if (row instanceof SettingTreeBuilder.SettingItemRow item) {
-                        if (isSearching() && button == 0 && my >= y + 18 && mx >= rx + 10
+                        if (isSearching() && button == InputConstants.MOUSE_BUTTON_LEFT && my >= y + 18 && mx >= rx + 10
                             && mx < rx + rw - controlWidth(item.entry(), rw) - 14) {
                             locateResult(item.entry());
                             return true;
@@ -1983,7 +1983,7 @@ public final class SkyHubScreen extends Screen {
         double my,
         int button
     ) {
-        if (button != 0) return false;
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false;
         if (notice.actionLabel() == null || notice.actionLabel().isBlank()) {
             return false;
         }
@@ -2023,7 +2023,7 @@ public final class SkyHubScreen extends Screen {
 
         if (entry.isModified()) {
             int resetX = ctrlRight - 18;
-            if (button == 0 && mx >= resetX && mx <= resetX + 18 && my >= ctrlY && my <= ctrlY + 20) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT && mx >= resetX && mx <= resetX + 18 && my >= ctrlY && my <= ctrlY + 20) {
                 closeInlineStringEditor(false);
                 if (entry.reset()) {
                     showToast("Reset " + entry.name() + " (" + entry.modName() + ")");
@@ -2036,7 +2036,8 @@ public final class SkyHubScreen extends Screen {
         boolean inCtrlY = my >= ctrlY && my <= ctrlY + 20;
 
         // Right-click only interacts with the ENUM cycle button (to step backward).
-        if (button != 0 && entry.type() != dev.uniconfig.api.SettingType.ENUM) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT
+            && !(button == InputConstants.MOUSE_BUTTON_RIGHT && entry.type() == dev.uniconfig.api.SettingType.ENUM)) {
             return false;
         }
 
@@ -2056,7 +2057,7 @@ public final class SkyHubScreen extends Screen {
                     return false;
                 }
                 closeInlineStringEditor(true);
-                int delta = (button == 1) ? -1 : 1;
+                int delta = (button == InputConstants.MOUSE_BUTTON_RIGHT) ? -1 : 1;
                 if (entry.cycleEnum(delta)) {
                     showToast(entry.name() + ": " + entry.formattedValue() + " \u00B7 Saved to " + entry.modName());
                 }

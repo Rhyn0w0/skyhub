@@ -25,6 +25,7 @@ public final class SettingEntry {
     private final List<Object> enumValues;
     private final String modulePath;
     private final String settingPath;
+    private final boolean secret;
 
     private SettingEntry(Builder b) {
         this.id = Objects.requireNonNull(b.id, "id");
@@ -48,6 +49,7 @@ public final class SettingEntry {
         this.settingPath = (b.settingPath != null && !b.settingPath.isBlank())
             ? b.settingPath
             : computeSettingPath(this.modulePath, this.name);
+        this.secret = b.secret;
     }
 
     public String id() { return id; }
@@ -68,6 +70,8 @@ public final class SettingEntry {
     public String modulePath() { return modulePath; }
     /** Canonical dot-separated leaf setting path, e.g. {@code skyhanni.dungeons.device_solvers.enabled}. */
     public String settingPath() { return settingPath; }
+    /** Whether this setting holds a sensitive string value that should be masked in previews. */
+    public boolean isSecret() { return secret; }
 
     public static String slugifySegment(String raw) {
         if (raw == null || raw.isBlank()) return "";
@@ -439,7 +443,10 @@ public final class SettingEntry {
                 }
                 yield formatIdentifier(val.toString());
             }
-            case STRING -> val.toString();
+            case STRING -> {
+                String s = val.toString();
+                yield secret ? (s.isEmpty() ? "" : "\u2022".repeat(Math.min(s.length(), 12))) : s;
+            }
             case COLOR -> String.format(Locale.ROOT, "#%06X", getColorValue() & 0xFFFFFF);
             case ACTION -> "Run";
         };
@@ -498,6 +505,7 @@ public final class SettingEntry {
         private List<Object> enumValues = List.of();
         private String modulePath;
         private String settingPath;
+        private boolean secret;
 
         public Builder id(String id) { this.id = id; return this; }
         public Builder modId(String modId) { this.modId = modId; return this; }
@@ -511,6 +519,7 @@ public final class SettingEntry {
         public Builder access(SettingAccess access) { this.access = access; return this; }
         public Builder modulePath(String modulePath) { this.modulePath = modulePath; return this; }
         public Builder settingPath(String settingPath) { this.settingPath = settingPath; return this; }
+        public Builder secret(boolean secret) { this.secret = secret; return this; }
         public Builder range(double min, double max, double step) {
             this.min = min;
             this.max = max;

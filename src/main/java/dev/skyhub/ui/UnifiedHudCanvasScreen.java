@@ -853,7 +853,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
                     HudWidget clickedWidget = widgetMatches.get(index);
                     ConfigModule rowModule = linkedModuleFor(clickedWidget);
                     int rowY = LIST_TOP + index * ROW - listScroll;
-                    if (button == 0 && rowModule != null && sidebar >= 120) {
+                    if (button == InputConstants.MOUSE_BUTTON_LEFT && rowModule != null && sidebar >= 120) {
                         int cfgW = 16;
                         int cfgH = 16;
                         int cfgX = sidebar - 8 - cfgW;
@@ -864,7 +864,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
                         }
                     }
                     selectWidget(clickedWidget);
-                    if (button == 0) {
+                    if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                         draggingWidget = selectedWidget;
                         dragFromList = true;
                         dragOffsetX = selectedWidget.getScaledWidth() / 2;
@@ -923,7 +923,7 @@ public final class UnifiedHudCanvasScreen extends Screen {
         mx = view.x(mx);
         my = view.y(my);
         // 3. Corner resize handles FIRST (before body drag)
-        if (button == 0 && selectedWidget != null && selectedWidget.canScale()) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && selectedWidget != null && selectedWidget.canScale()) {
             HudSnapEngine.ResizeCorner corner = hitTestCornerHandle(selectedWidget, mx, my);
             if (corner != null) {
                 int wx = clampX(selectedWidget.getX(), selectedWidget.getScaledWidth());
@@ -945,13 +945,13 @@ public final class UnifiedHudCanvasScreen extends Screen {
         HudWidget hit = findWidgetAt(mx, my);
         if (hit != null) {
             selectWidget(hit);
-            if (button == 1 && hit.canToggle()) {
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT && hit.canToggle()) {
                 hit.setEnabled(!hit.isEnabled());
                 showToast(hit.name() + ": " + (hit.isEnabled() ? "ON" : "OFF"));
                 rebuildVisibleWidgets();
                 return true;
             }
-            if (button == 0) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                 draggingWidget = hit;
                 dragOffsetX = (int) mx - clampX(hit.getX(), hit.getScaledWidth());
                 dragOffsetY = (int) my - clampY(hit.getY(), hit.getScaledHeight());
