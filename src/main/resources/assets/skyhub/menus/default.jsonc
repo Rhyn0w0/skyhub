@@ -122,6 +122,9 @@
         "skyhanni.dungeon",
         "skyblocker.dungeons",
       ],
+      "Dungeons Guide": [
+        { "Dungeons Guide": "dungeonsguide" },
+      ],
     },
   ],
 
@@ -171,6 +174,7 @@
         "skyhanni.mining.flowstate_helper",
         "skyblocker.mining.block_break_prediction",
         "skyblocker.mining.pickobulus_helper",
+        { "Ping Offset Miner": "ping_offset_miner" },
         "skyocean.mining.retexture",
         "skyhanni.mining",
         "skyblocker.mining",
@@ -601,8 +605,9 @@
         "skyhanni.inventory.player_trade",
         "skyhanni.inventory.npc_trade",
       ],
-      "MarketGuard Protection": [
+      "MarketGuard & Scam Protection": [
         { "MarketGuard": "marketguard" },
+        { "ScamScreener": "scamscreener" },
       ],
     },
   ],
@@ -774,6 +779,7 @@
         "stella.msc.block_overlay",
         "skyhanni.gui.modify_visual_words",
         "skyocean.text_replacements",
+        { "Catharsis": "catharsis" },
         "skyblocker.ui_and_visuals",
       ],
       "Sound Control": [
@@ -789,6 +795,7 @@
       "_subtitle": "Keybinds, inventory buttons, teleport overlays, waypoints & hubs",
       "Buttons, Radial Menu & Quick Nav": [
         { "SkyOcean Inventory Buttons": "skyocean.buttons" },
+        { "Inventory Buttons": "inventorybuttons" },
         "stella.msc.inventory_buttons",
         "skyblocker.ui_and_visuals.radial_menu",
         "skyblocker.quick_nav",
@@ -844,6 +851,7 @@
         "chattweaks.general.safe_chat_clicks",
         "chattweaks.general.timestamps",
         "enhanced_chat.chat_enhancements",
+        { "Better Hypixel Chat": "better_hypixel_chat" },
         "skyhanni.chat",
         "skyblocker.chat",
         "skyocean.chat",
@@ -890,6 +898,7 @@
         "skyblocker.general",
         "skyblocker.misc",
         "skyhanni.misc.tracker",
+        { "Firmament": "firmament" },
       ],
     },
   ],
