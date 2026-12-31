@@ -601,6 +601,16 @@
         "skyhanni.inventory.estimated_item_value",
         "skyhanni.inventory.chest_value",
         "skyblocker.ui_and_visuals.chest_value",
+        {
+          "SBE+ Item Prices": {
+            "_description": "Customizable AH, Bazaar, NPC, and Motes prices in item tooltips (/sbe prices)",
+            "_toggle": "skyblock_enhancements.tooltips.show_item_prices",
+            "_settings": [
+              "skyblock_enhancements.tooltips.show_item_prices",
+              "skyblock_enhancements.tooltips.item_price_editor",
+            ],
+          },
+        },
         "skyblock_enhancements.tooltip_enhancements",
         "skyhanni.inventory.player_trade",
         "skyhanni.inventory.npc_trade",
@@ -794,6 +804,16 @@
       "_color": "#67E8F9",
       "_subtitle": "Keybinds, inventory buttons, teleport overlays, waypoints & hubs",
       "Buttons, Radial Menu & Quick Nav": [
+        {
+          "SBE+ Inventory Buttons": {
+            "_description": "Custom inventory buttons with visual drag-and-drop editor (/sbe buttons)",
+            "_toggle": "skyblock_enhancements.sky_block.enable_inventory_buttons",
+            "_settings": [
+              "skyblock_enhancements.sky_block.enable_inventory_buttons",
+              "skyblock_enhancements.sky_block.inventory_button_editor",
+            ],
+          },
+        },
         { "SkyOcean Inventory Buttons": "skyocean.buttons" },
         { "Inventory Buttons": "inventorybuttons" },
         "stella.msc.inventory_buttons",

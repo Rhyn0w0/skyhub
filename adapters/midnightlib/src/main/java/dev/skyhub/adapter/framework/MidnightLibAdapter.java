@@ -7,11 +7,14 @@ import dev.uniconfig.runtime.AdapterContext;
 import dev.uniconfig.runtime.ModAdapter;
 import dev.uniconfig.runtime.ModEntry;
 import dev.uniconfig.runtime.Reflect;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.locale.Language;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -74,11 +77,18 @@ public final class MidnightLibAdapter implements ModAdapter {
                 });
 
                 List<Object> modEntries = entriesByMod.getOrDefault(modId, List.of());
+                Class<?> configClass = configInstance != null ? configInstance.getClass() : null;
+                boolean hasEditorButtonHook = configClass != null && hasStaticEditorButtonHook(configClass);
                 int added = 0;
 
                 for (Object info : modEntries) {
                     Object entryAnnotation = Reflect.getField(info, "entry");
-                    if (entryAnnotation == null) continue; // skip comments/headers
+                    if (entryAnnotation == null) {
+                        if (hasEditorButtonHook && tryCollectEditorButton(ctx, mod, modId, configClass, info)) {
+                            added++;
+                        }
+                        continue;
+                    }
 
                     Object fieldObj = Reflect.getField(info, "field");
                     if (!(fieldObj instanceof Field field)) continue;
@@ -235,6 +245,80 @@ public final class MidnightLibAdapter implements ModAdapter {
             return value instanceof Number n ? n.byteValue() : Byte.parseByte(value.toString());
         }
         return value;
+    }
+
+    private boolean hasStaticEditorButtonHook(Class<?> configClass) {
+        for (Method m : configClass.getMethods()) {
+            if (m.getName().equals("withEditorButton")
+                && Modifier.isStatic(m.getModifiers())
+                && m.getParameterCount() == 3) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean tryCollectEditorButton(
+        AdapterContext ctx,
+        ModEntry mod,
+        String modId,
+        Class<?> configClass,
+        Object info
+    ) {
+        Object commentAnnotation = Reflect.getField(info, "comment");
+        if (commentAnnotation == null) return false;
+
+        Object widgetsObj = Reflect.invokeStatic(configClass, "withEditorButton", info, List.of(), 400);
+        if (!(widgetsObj instanceof List<?> widgets) || widgets.isEmpty() || !(widgets.getFirst() instanceof Button)) {
+            return false;
+        }
+
+        String fieldName = String.valueOf(Reflect.getField(info, "fieldName"));
+        String translationKey = String.valueOf(Reflect.getField(info, "translationKey"));
+        Object catObj = Reflect.invoke(commentAnnotation, "category");
+        String category = (catObj instanceof String cs && !cs.isBlank())
+            ? resolveCategoryName(modId, cs)
+            : "General";
+
+        String displayName = (translationKey != null && Language.getInstance().has(translationKey))
+            ? Reflect.stripFormatting(I18n.get(translationKey))
+            : SettingEntry.formatIdentifier(fieldName);
+
+        String tooltipKey = translationKey + ".tooltip";
+        String buttonKey = translationKey + ".button";
+        String description = Language.getInstance().has(tooltipKey)
+            ? Reflect.stripFormatting(I18n.get(tooltipKey))
+            : (Language.getInstance().has(buttonKey) ? Reflect.stripFormatting(I18n.get(buttonKey)) : "");
+
+        SettingAccess access = new SettingAccess() {
+            @Override
+            public Object get() {
+                return null;
+            }
+
+            @Override
+            public boolean set(Object value) {
+                Object liveWidgets = Reflect.invokeStatic(configClass, "withEditorButton", info, List.of(), 400);
+                if (liveWidgets instanceof List<?> list && !list.isEmpty() && list.getFirst() instanceof Button btn && btn.active) {
+                    btn.onPress(new MouseButtonInfo(0, 0));
+                    return true;
+                }
+                return false;
+            }
+        };
+
+        ctx.addSetting(SettingEntry.builder()
+            .id(modId + ":ml:" + category + ":" + fieldName)
+            .modId(modId)
+            .modName(mod.displayName())
+            .category(category)
+            .name(displayName)
+            .description(description)
+            .searchTags(List.of(fieldName, "midnightlib", "editor"))
+            .type(SettingType.ACTION)
+            .access(access)
+            .build());
+        return true;
     }
 
     private double toDouble(Object obj, double fallback) {
