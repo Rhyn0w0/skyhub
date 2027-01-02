@@ -671,6 +671,32 @@
       ],
       "Slot Locking, Search & Menus": [
         "skyblocker.general.item_protection",
+        {
+          "SBE+ Slot Locking & Binding": {
+            "_description": "Lock inventory slots, bind slots together, and customize visuals (/sbe slots)",
+            "_toggle": "skyblock_enhancements.sky_block.enable_slot_locking",
+            "_settings": [
+              "skyblock_enhancements.sky_block.enable_slot_locking",
+              "skyblock_enhancements.sky_block.padlock_position",
+              "skyblock_enhancements.sky_block.drop_locked_items_with_q",
+              "skyblock_enhancements.sky_block.show_padlocks_stars_on_hotbar",
+              "skyblock_enhancements.sky_block.enable_slot_binding",
+              "skyblock_enhancements.sky_block.slot_editor",
+            ],
+          },
+        },
+        {
+          "SBE+ Favorite Items": {
+            "_description": "Mark favorite items with a star overlay and optional tooltip indicator",
+            "_toggle": "skyblock_enhancements.sky_block.enable_favorite_items",
+            "_settings": [
+              "skyblock_enhancements.sky_block.enable_favorite_items",
+              "skyblock_enhancements.sky_block.favorite_by_item_type",
+              "skyblock_enhancements.sky_block.star_position",
+              "skyblock_enhancements.sky_block.show_favorite_line_in_tooltips",
+            ],
+          },
+        },
         "stella.msc.slot_locking",
         "odin.skyblock.slot_binds",
         "skyhanni.inventory.not_clickable_items",
